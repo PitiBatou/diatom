@@ -353,6 +353,13 @@ void diatom_port_fast_clock(bool on);
  * trusting a memory formed while something else was driving. */
 void diatom_port_level_invalidate(void);
 
+/* Did `kind` change under the host since the last call, by the port's own
+ * doing? Asked once a frame; true has the host read the level afresh (and so
+ * tell a launcher). Optional: a port without one never moves a level by
+ * itself (the host's default says false). The RG ARC-S's does, when a plug
+ * going in or out brings back that output's own volume. */
+bool diatom_port_level_moved(diatom_level_kind kind);
+
 /* True once the port's surface has gone away - a closed window on desktop.
  * Not in the original design; surfaced during implementation. It concerns the
  * port's own viability, not anything about games, so it belongs here. */
