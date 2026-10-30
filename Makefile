@@ -7,8 +7,9 @@
 #   make                 desktop build (SDL2), the development target
 #   make PORT=brick      device build for the TrimUI Brick
 #   make PORT=pixel2     device build for the GKD Pixel 2
-#                        Both built by plastron's Buildroot, which supplies CC
-#                        and the libraries
+#   make PORT=arcs       device build for the Anbernic RG ARC-S
+#                        All three built by plastron's Buildroot, which
+#                        supplies CC and the libraries
 
 PORT ?= desktop
 
@@ -87,8 +88,9 @@ ifeq ($(PORT),brick)
   LDFLAGS += $(shell $(PKG_CONFIG) --libs sdl2) -lm -ldl -lpthread
 endif
 
-ifeq ($(PORT),pixel2)
-  # GKD Pixel 2. Built inside plastron's Buildroot, which sets CC and puts a
+ifneq ($(filter pixel2 arcs,$(PORT)),)
+  # GKD Pixel 2, and the RG ARC-S, the same system on another board. Built
+  # inside plastron's Buildroot, which sets CC and puts a
   # pkg-config on PATH that answers for the device system's own
   # libraries: its SDL2 (audio and the clock), and Mesa's EGL, GLES and GBM
   # with libdrm for the display.
