@@ -249,8 +249,10 @@ static bool     g_input_debug;
  * NORTH, WEST (305, 304, 307, 308; the device tree's own node labels have A
  * and B the other way round). Mapped by the label on the cap, as on the
  * Pixel 2, so the cap marked A is the game's A. C (306) and Z (309), the
- * ARC's third column, are left out for now: the RetroPad has no C or Z, and
- * the Genesis's six buttons want a layout of their own. The d-pad is four
+ * ARC's third column, are Diatom's C and Z, R3 and L3 to a core unless the
+ * launcher's map for the system puts them elsewhere (TortOS's
+ * src/device/arcs.c holds those maps, per system and core: a game gets its
+ * own pad's layout, not the labels). The d-pad is four
  * keys, L2 and R2 are real keys, and MODE (BTN_MODE, which the system's
  * adc-keys reads and hands to the joypad's device) is MENU. */
 static const struct { int code; int btn; } keymap[] = {
@@ -261,6 +263,7 @@ static const struct { int code; int btn; } keymap[] = {
 	{ BTN_TL,         DIATOM_BTN_L1 },    { BTN_TR,         DIATOM_BTN_R1 },
 	{ BTN_TL2,        DIATOM_BTN_L2 },    { BTN_TR2,        DIATOM_BTN_R2 },
 	{ BTN_SELECT,     DIATOM_BTN_SELECT },{ BTN_START,      DIATOM_BTN_START },
+	{ BTN_C,          DIATOM_BTN_C },     { BTN_Z,          DIATOM_BTN_Z },
 	{ BTN_MODE,       DIATOM_BTN_MENU },
 };
 

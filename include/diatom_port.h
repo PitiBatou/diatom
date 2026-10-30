@@ -72,6 +72,12 @@ enum {
 	DIATOM_BTN_A, DIATOM_BTN_B, DIATOM_BTN_X, DIATOM_BTN_Y,
 	DIATOM_BTN_L1, DIATOM_BTN_R1, DIATOM_BTN_L2, DIATOM_BTN_R2,
 	DIATOM_BTN_SELECT, DIATOM_BTN_START,
+	/* A third column of face buttons, which only some devices have (the RG
+	 * ARC-S's C and Z, under and over the R1 side). The RetroPad has no C or
+	 * Z: unmapped, they are its R3 and L3, and a launcher's map puts them
+	 * where a system's pad wants them (a Genesis's C and Z, say). A port
+	 * without them never reports them. */
+	DIATOM_BTN_C, DIATOM_BTN_Z,
 	/* Diatom's own key: never forwarded to a core. The port REPORTS it like
 	 * any other button and does not act on it - what MENU means is host
 	 * policy, and it differs by mode. Standalone it ends the session; under
