@@ -82,6 +82,7 @@ static bool                g_have_master;
 static EGLDisplay g_egl_display = EGL_NO_DISPLAY;
 static EGLContext g_egl_context = EGL_NO_CONTEXT;
 static EGLSurface g_egl_surface = EGL_NO_SURFACE;
+static EGLConfig  g_egl_config;     /* kept for a new surface when the cable moves */
 
 /* The panel in its own terms, and the surface as the host sees it. On this
  * device the panel is 480x640 and the surface 640x480; g_turned says the two
@@ -244,6 +245,7 @@ static int  g_level = -1;           /* the position last read or written; -1 non
  * on this panel (whose levels are linear, ROCKNIX's patch 0015). TortOS's
  * src/device/arcs.c holds the same rungs. */
 #define BACKLIGHT "/sys/class/backlight/backlight/brightness"
+#define BACKLIGHT_POWER "/sys/class/backlight/backlight/bl_power"
 static const unsigned char bright_ladder[] = {
 	17, 22, 28, 36, 46, 58, 74, 95, 122, 156, 199, 255
 };
@@ -513,6 +515,18 @@ static int backlight_read(void)
 	if (n <= 0) return -1;
 	buf[n] = '\0';
 	return atoi(buf);
+}
+
+/* bl_power, the backlight's own switch: off on HDMI, on off it, the level
+ * untouched; as the launcher's plat_backlight. */
+static void backlight_power(bool on)
+{
+	int fd = open(BACKLIGHT_POWER, O_WRONLY | O_CLOEXEC);
+
+	if (fd < 0) return;
+	if (write(fd, on ? "0\n" : "4\n", 2) != 2)
+		diatom_port_log(DIATOM_LOG_WARN, "arcs: backlight power write failed");
+	close(fd);
 }
 
 static void backlight_write(int raw)
@@ -1063,6 +1077,7 @@ static bool gl_start(void)
 		diatom_port_log(DIATOM_LOG_ERROR, "arcs: no ARGB8888 EGL config");
 		return false;
 	}
+	g_egl_config = config;
 
 	g_gbm_surface = gbm_surface_create(g_gbm, (uint32_t)g_panel_w, (uint32_t)g_panel_h,
 	                                   GBM_FORMAT_ARGB8888,
@@ -1167,6 +1182,113 @@ static bool capture_front(int front, const char *path)
 	return ok;
 }
 
+/* ==================== following the cable ==================================== */
+
+/* ARC-S: an HDMI cable put in or taken out during a game moves the picture,
+ * here, while the launcher waits (TortOS's src/device/arcs.c does the same at
+ * the shelf and in its menus, by the same readings and the same rule). */
+static bool kms_find(void);
+
+/* The HDMI connector's state as the kernel last found it: re-detected by
+ * dw-hdmi's hot-plug interrupt, read without probing the TV (1000 reads took
+ * 70 ms on the device). 1 connected, 0 not, -1 no such connector. */
+static int hdmi_status(void)
+{
+	char buf[16] = { 0 };
+	int fd = open("/sys/class/drm/card0-HDMI-A-1/status", O_RDONLY | O_CLOEXEC);
+	ssize_t n;
+
+	if (fd < 0) return -1;
+	n = read(fd, buf, sizeof buf - 1);
+	close(fd);
+	if (n <= 0) return -1;
+	return !strncmp(buf, "connected", 9);
+}
+
+/* The cable once a reading has held for a second, as a plug bounces; the
+ * launcher's hdmi_cable. A reading after a second or more without one (a
+ * game starting after the shelf) is taken as it is: the cable has had time
+ * to settle, and the game should not start on the old screen. */
+static int hdmi_cable(void)
+{
+	static int stable = -2, cand = -2;
+	static uint64_t since, last;
+	uint64_t now = diatom_port_now_us();
+	int raw = hdmi_status();
+
+	if (stable == -2 || now - last >= 1000000) {
+		last = now;
+		return stable = cand = raw;
+	}
+	last = now;
+	if (raw != cand) {
+		cand = raw;
+		since = now;
+	} else if (raw != stable && now - since >= 1000000) {
+		stable = raw;
+	}
+	return stable;
+}
+
+static int g_cable_built = -2;      /* hdmi_cable() when the output was found */
+
+/* The output again, for the cable as it now is: the surfaces made anew on
+ * the same context (shaders and textures stay), the connector, CRTC and mode
+ * found by kms_find's rule, and the next frame sets the mode. The surface the
+ * host sees stays 640x480, so the core never knows. The panel's light follows:
+ * dark on HDMI, lit at its level off it (the brightness is not touched).
+ * Looked at a few times a second, before a frame is drawn. */
+static void output_follow(void)
+{
+	static uint64_t last;
+	uint64_t now = diatom_port_now_us();
+	int cable;
+
+	if (now - last < 250000) return;
+	last = now;
+	cable = hdmi_cable();
+	if (cable < 0 || cable == g_cable_built) return;
+	g_cable_built = cable;
+
+	eglMakeCurrent(g_egl_display, EGL_NO_SURFACE, EGL_NO_SURFACE, g_egl_context);
+	/* Its framebuffer goes with it, which takes the old screen's picture down. */
+	if (g_shown_bo) {
+		gbm_surface_release_buffer(g_gbm_surface, g_shown_bo);
+		g_shown_bo = NULL;
+	}
+	if (g_egl_surface != EGL_NO_SURFACE) eglDestroySurface(g_egl_display, g_egl_surface);
+	if (g_gbm_surface) gbm_surface_destroy(g_gbm_surface);
+	g_egl_surface = EGL_NO_SURFACE;
+	g_gbm_surface = NULL;
+
+	if (!kms_find()) {
+		diatom_port_log(DIATOM_LOG_ERROR, "arcs: no output after the cable moved");
+		return;
+	}
+	g_panel_w = g_mode.hdisplay;
+	g_panel_h = g_mode.vdisplay;
+	g_turned  = g_panel_h > g_panel_w;
+	g_gbm_surface = gbm_surface_create(g_gbm, (uint32_t)g_panel_w, (uint32_t)g_panel_h,
+	                                   GBM_FORMAT_ARGB8888,
+	                                   GBM_BO_USE_SCANOUT | GBM_BO_USE_RENDERING);
+	if (g_gbm_surface)
+		g_egl_surface = eglCreateWindowSurface(g_egl_display, g_egl_config,
+		                                       (EGLNativeWindowType)g_gbm_surface, NULL);
+	if (g_egl_surface == EGL_NO_SURFACE ||
+	    !eglMakeCurrent(g_egl_display, g_egl_surface, g_egl_surface, g_egl_context)) {
+		diatom_port_log(DIATOM_LOG_ERROR, "arcs: no surface after the cable moved");
+		return;
+	}
+	glViewport(0, 0, g_panel_w, g_panel_h);
+	target_set(g_panel_w, g_panel_h);
+	g_crtc_lit = false;
+	backlight_power(!g_on_hdmi);
+	port_logf(DIATOM_LOG_INFO, "arcs: HDMI %s; now on the %s, %dx%d, crtc %u, in %llu us",
+	          cable ? "connected" : "disconnected", g_on_hdmi ? "HDMI" : "panel",
+	          g_panel_w, g_panel_h, g_crtc_id,
+	          (unsigned long long)(diatom_port_now_us() - now));
+}
+
 static void *present_thread(void *arg)
 {
 	bool ok = gl_start();
@@ -1238,6 +1360,13 @@ static void *present_thread(void *arg)
 		lowbat    = g_lowbat && (!g_lowbat_blink || (now / 1000000u) % 2 == 0);
 		pthread_mutex_unlock(&g_mx);
 
+		output_follow();
+		if (g_egl_surface == EGL_NO_SURFACE) {
+			pthread_mutex_lock(&g_mx);
+			g_inflight = -1;
+			pthread_cond_broadcast(&g_idle);
+			continue;
+		}
 		if (g_present_debug) t0 = diatom_port_now_us();
 		upload_frame(&g_frames[frame]);
 		draw_scene(&g_frames[frame], ov_live, osd_live, osd_kind, osd_level,
@@ -1875,6 +2004,7 @@ bool diatom_port_init(diatom_port_caps *out)
 		diatom_port_log(DIATOM_LOG_ERROR, "arcs: no connected panel");
 		return false;
 	}
+	g_cable_built = hdmi_cable();
 	g_panel_w = g_mode.hdisplay;
 	g_panel_h = g_mode.vdisplay;
 	/* Portrait panel, landscape surface. On HDMI the panel's 640x480 all the
