@@ -4,8 +4,10 @@
  * (plastron) and the same shape of panel, mounted the other way round. What
  * differs is marked where it is - the turn (to_clip), the buttons (keymap),
  * the sound card, found by name (mixer_open), the speaker and the headphones
- * each keeping a volume of their own (levels), and the panel picked over the
- * HDMI output (kms_find). Measurements quoted from the Pixel 2 are marked as
+ * each keeping a volume of their own (levels), and HDMI, picked over the
+ * panel when a cable is in at start, as the launcher's src/device/arcs.c
+ * picks it, in a 4:3 frame of the mode (kms_find, hdmi_pick, target_set).
+ * Measurements quoted from the Pixel 2 are marked as
  * its; the ARC-S's volume windows and backlight rungs are still the Pixel's.
  *
  * The ARC-S is an RK3566 with a Mali-G52 and a 640x480 panel that is
@@ -83,10 +85,19 @@ static EGLSurface g_egl_surface = EGL_NO_SURFACE;
 
 /* The panel in its own terms, and the surface as the host sees it. On this
  * device the panel is 480x640 and the surface 640x480; g_turned says the two
- * differ. */
+ * differ. On HDMI "the panel" is the HDMI mode, unturned, and the surface
+ * stays the panel's 640x480, so a game is laid out exactly as on the panel and
+ * scaled up in the same quad. */
 static int  g_panel_w, g_panel_h;
 static int  g_surface_w, g_surface_h;
 static bool g_turned;
+static bool g_on_hdmi;
+
+/* Where the surface lands on the target being drawn, unturned (target_set):
+ * all of it, unless the target is wider or taller than the surface's 4:3 -
+ * HDMI, 960x720 in the middle of 1280x720. */
+static float g_pic_x, g_pic_y, g_pic_w, g_pic_h;
+static int   g_target_w, g_target_h;
 
 /* Frames handed over by present(). Three, with the Brick's roles: front is
  * the last one drawn (kept for a capture), inflight is being drawn now,
@@ -602,9 +613,27 @@ static void to_clip(float x, float y, bool turned, float *out)
 		out[0] = px / (float)g_panel_w * 2.0f - 1.0f;
 		out[1] = 1.0f - py / (float)g_panel_h * 2.0f;
 	} else {
-		out[0] = x / (float)g_surface_w * 2.0f - 1.0f;
-		out[1] = 1.0f - y / (float)g_surface_h * 2.0f;
+		float px = g_pic_x + x * g_pic_w / (float)g_surface_w;
+		float py = g_pic_y + y * g_pic_h / (float)g_surface_h;
+		out[0] = px / (float)g_target_w * 2.0f - 1.0f;
+		out[1] = 1.0f - py / (float)g_target_h * 2.0f;
 	}
+}
+
+/* The target the unturned path draws on: the largest frame of the surface's
+ * shape in it, centered. The same frame as the launcher's hdmi_frame. */
+static void target_set(int w, int h)
+{
+	int pw = w, ph = h;
+
+	if (w * g_surface_h > h * g_surface_w) pw = h * g_surface_w / g_surface_h;
+	else                                   ph = w * g_surface_h / g_surface_w;
+	g_target_w = w;
+	g_target_h = h;
+	g_pic_w = (float)pw;
+	g_pic_h = (float)ph;
+	g_pic_x = (float)((w - pw) / 2);
+	g_pic_y = (float)((h - ph) / 2);
 }
 
 /* One textured or solid quad. `src` is in texels, matching the rect's corners:
@@ -772,9 +801,12 @@ static void draw_scene(const mailbox_frame *f, bool overlay_live, bool osd_live,
 	glUniform2f(glGetUniformLocation(prog, "u_size"), (float)f->w, (float)f->h);
 	glUniformMatrix3fv(glGetUniformLocation(prog, "u_matrix"), 1, GL_TRUE, g_matrix);
 	glUniform1i(glGetUniformLocation(prog, "u_panel"), g_matrix_on);
+	/* The scale on glass: on HDMI dst is in the surface's pixels, which the
+	 * frame then scales again (1.5 times at 720p). */
 	if (prog == g_prog_sharp)
 		glUniform2f(glGetUniformLocation(prog, "u_scale"),
-		            (float)f->dst.w / (float)f->w, (float)f->dst.h / (float)f->h);
+		            (float)f->dst.w / (float)f->w * (turned ? 1.0f : g_pic_w / (float)g_surface_w),
+		            (float)f->dst.h / (float)f->h * (turned ? 1.0f : g_pic_h / (float)g_surface_h));
 	/* dst may reach past the surface (fill, overscale): GL clips it. */
 	draw_quad((float)f->dst.x, (float)f->dst.y, (float)f->dst.w, (float)f->dst.h,
 	          (float)f->w, (float)f->h, turned);
@@ -1034,6 +1066,7 @@ static bool gl_start(void)
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_R, GL_BLUE);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_B, GL_RED);
 	glViewport(0, 0, g_panel_w, g_panel_h);
+	target_set(g_panel_w, g_panel_h);
 	return true;
 }
 
@@ -1071,6 +1104,7 @@ static bool capture_front(int front, const char *path)
 	glBindFramebuffer(GL_FRAMEBUFFER, fbo);
 	glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rb);
 	glViewport(0, 0, g_surface_w, g_surface_h);
+	target_set(g_surface_w, g_surface_h);
 
 	upload_frame(&g_frames[front]);
 	draw_scene(&g_frames[front], false, false, 0, 0, 0, false, false);
@@ -1078,6 +1112,7 @@ static bool capture_front(int front, const char *path)
 
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
 	glViewport(0, 0, g_panel_w, g_panel_h);
+	target_set(g_panel_w, g_panel_h);
 	glDeleteRenderbuffers(1, &rb);
 	glDeleteFramebuffers(1, &fbo);
 
@@ -1668,33 +1703,78 @@ void diatom_port_fast_clock(bool on)
 
 /* ---------- lifecycle ------------------------------------------------------- */
 
-/* The connected connector, the CRTC driving it and its mode. The panel is the
- * only output; its preferred mode is its only mode (480x640, read with
- * modetest 2026-10-01). */
+/* ARC-S: the HDMI mode, by the launcher's rule (src/device/arcs.c, hdmi_pick
+ * there): the two must agree, or these frames would not fit the mode the
+ * shelf left lit. The size in the device's userdata file hdmi-mode (one line
+ * such as 1920x1080), then 1280x720, then 1920x1080, then the TV's preferred
+ * mode, then its first; progressive only, and of several at a size the one
+ * closest to 60 Hz. */
+#define HDMI_MODE_FILE "/mnt/SDCARD/.userdata/arcs/hdmi-mode"
+
+static int hdmi_pick(const drmModeModeInfo *m, int n)
+{
+	int sizes[3][2] = { { 1280, 720 }, { 1280, 720 }, { 1920, 1080 } };
+	int s, i, best = -1;
+	long long best_off = 0;
+	FILE *f = fopen(HDMI_MODE_FILE, "r");
+
+	if (f) {
+		int a, b;
+
+		if (fscanf(f, "%dx%d", &a, &b) == 2 && a > 0 && b > 0) {
+			sizes[0][0] = a;
+			sizes[0][1] = b;
+		}
+		fclose(f);
+	}
+	for (s = 0; s < 3 && best < 0; s++)
+		for (i = 0; i < n; i++) {
+			long long total = (long long)m[i].htotal * m[i].vtotal, off;
+
+			if (m[i].hdisplay != sizes[s][0] || m[i].vdisplay != sizes[s][1] ||
+			    (m[i].flags & DRM_MODE_FLAG_INTERLACE) || !total) continue;
+			/* mHz from the pixel clock (kHz), off 60 Hz */
+			off = llabs(m[i].clock * 1000000LL / total - 60000);
+			if (best < 0 || off < best_off) { best = i; best_off = off; }
+		}
+	for (i = 0; i < n && best < 0; i++)
+		if (m[i].type & DRM_MODE_TYPE_PREFERRED) best = i;
+	return best < 0 ? 0 : best;
+}
+
+/* The connected connector, the CRTC driving it and its mode. ARC-S: HDMI when
+ * a cable is in, as the launcher picks it, else the panel (DSI), whose
+ * preferred mode is its only mode (480x640); taking a cable out or putting
+ * one in later is not followed yet. Pass 0 takes only HDMI, pass 1 only DSI,
+ * pass 2 anything. */
 static bool kms_find(void)
 {
 	drmModeRes *res = drmModeGetResources(g_drm_fd);
 	drmModeConnector *conn = NULL;
 	drmModeEncoder *enc = NULL;
+	drmModeCrtc *lit;
 	int i;
 
 	if (!res) return false;
-	/* ARC-S: the panel (DSI) before anything else connected, as the HDMI
-	 * output is on the same display controller and a cable in it would
-	 * otherwise come first. Pass 0 takes only DSI, pass 1 anything. */
-	for (int pass = 0; pass < 2 && !conn; pass++)
+	for (int pass = 0; pass < 3 && !conn; pass++)
 		for (i = 0; i < res->count_connectors && !conn; i++) {
 			drmModeConnector *c = drmModeGetConnector(g_drm_fd, res->connectors[i]);
 			if (c && c->connection == DRM_MODE_CONNECTED && c->count_modes > 0 &&
-			    (pass == 1 || c->connector_type == DRM_MODE_CONNECTOR_DSI)) conn = c;
+			    (pass == 2 ||
+			     c->connector_type == (pass == 0 ? DRM_MODE_CONNECTOR_HDMIA
+			                                     : DRM_MODE_CONNECTOR_DSI))) conn = c;
 			else drmModeFreeConnector(c);
 		}
 	if (!conn) { drmModeFreeResources(res); return false; }
 
 	g_connector_id = conn->connector_id;
+	g_on_hdmi = conn->connector_type == DRM_MODE_CONNECTOR_HDMIA;
 	g_mode = conn->modes[0];
-	for (i = 0; i < conn->count_modes; i++)
-		if (conn->modes[i].type & DRM_MODE_TYPE_PREFERRED) { g_mode = conn->modes[i]; break; }
+	if (g_on_hdmi)
+		g_mode = conn->modes[hdmi_pick(conn->modes, conn->count_modes)];
+	else
+		for (i = 0; i < conn->count_modes; i++)
+			if (conn->modes[i].type & DRM_MODE_TYPE_PREFERRED) { g_mode = conn->modes[i]; break; }
 
 	enc = drmModeGetEncoder(g_drm_fd, conn->encoder_id ? conn->encoder_id : conn->encoders[0]);
 	if (enc) {
@@ -1707,6 +1787,15 @@ static bool kms_find(void)
 	}
 	for (i = 0; i < res->count_crtcs; i++)
 		if (res->crtcs[i] == g_crtc_id) g_crtc_pipe = i;
+	/* The launcher already lit HDMI at this size (SDL picks among modes of a
+	 * size by its own order): its exact mode, so a mode-set here, if one is
+	 * ever needed, changes nothing the TV can see. */
+	if (g_on_hdmi && g_crtc_id && (lit = drmModeGetCrtc(g_drm_fd, g_crtc_id))) {
+		if (lit->mode_valid && lit->mode.hdisplay == g_mode.hdisplay &&
+		    lit->mode.vdisplay == g_mode.vdisplay)
+			g_mode = lit->mode;
+		drmModeFreeCrtc(lit);
+	}
 
 	drmModeFreeEncoder(enc);
 	drmModeFreeConnector(conn);
@@ -1754,10 +1843,11 @@ bool diatom_port_init(diatom_port_caps *out)
 	}
 	g_panel_w = g_mode.hdisplay;
 	g_panel_h = g_mode.vdisplay;
-	/* Portrait panel, landscape surface. */
+	/* Portrait panel, landscape surface. On HDMI the panel's 640x480 all the
+	 * same, scaled to the mode on glass (target_set). */
 	g_turned    = g_panel_h > g_panel_w;
-	g_surface_w = g_turned ? g_panel_h : g_panel_w;
-	g_surface_h = g_turned ? g_panel_w : g_panel_h;
+	g_surface_w = g_on_hdmi ? 640 : g_turned ? g_panel_h : g_panel_w;
+	g_surface_h = g_on_hdmi ? 480 : g_turned ? g_panel_w : g_panel_h;
 
 	g_gbm = gbm_create_device(g_drm_fd);
 	if (!g_gbm) { diatom_port_log(DIATOM_LOG_ERROR, "arcs: no GBM device"); return false; }
@@ -1783,7 +1873,8 @@ bool diatom_port_init(diatom_port_caps *out)
 	 * game; see diatom_port_audio_start. */
 
 	port_logf(DIATOM_LOG_INFO,
-	          "arcs: panel %dx%d%s, surface %dx%d, crtc %u, audio %d Hz, pad %s",
+	          "arcs: %s %dx%d%s, surface %dx%d, crtc %u, audio %d Hz, pad %s",
+	          g_on_hdmi ? "HDMI" : "panel",
 	          g_panel_w, g_panel_h, g_turned ? " (turned)" : "",
 	          g_surface_w, g_surface_h, g_crtc_id, AUDIO_RATE,
 	          g_pad_fd >= 0 ? "yes" : "none");
