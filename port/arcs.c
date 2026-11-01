@@ -218,7 +218,16 @@ struct dm_ctl_elem_value {
 #define HP_ATT_BOTTOM   188
 
 /* No USB DAC's volume yet (the Pixel 2 has one, "USB Playback Volume"): the
- * ARC-S's USB host port comes later. */
+ * ARC-S's USB host port comes later.
+ *
+ * HDMI's volume is a software one, "HDMI Playback Volume" on the RK817's card,
+ * in front of the HDMI output in plastron's ALSA config (its pcm.hdmi); the
+ * launcher adds it at start (TortOS's src/device/arcs.c, hdmi_volume_create).
+ * The same 0-255 at 0.375 dB a step, and the same window: a starting guess,
+ * level 20 at 0 dB, level 1 at -40 dB. Change one, change the other. */
+#define HDMI_CTL        "HDMI Playback Volume"
+#define HDMI_ATT_TOP    0
+#define HDMI_ATT_BOTTOM 107
 
 static bool g_muted;                /* the launcher's */
 static int  g_mixer_fd = -1;
@@ -352,8 +361,26 @@ static int jack_present(void)
 	return BIT_IS_SET(bits, SW_HEADPHONE_INSERT) ? 1 : 0;
 }
 
-static int att_top(void) { return jack_present() ? HP_ATT_TOP    : SPK_ATT_TOP; }
-static int att_bot(void) { return jack_present() ? HP_ATT_BOTTOM : SPK_ATT_BOTTOM; }
+/* ARC-S: the output whose level is in use: the headphones when a plug is in,
+ * HDMI when the launcher sent this its "hdmi" device, else the speaker. */
+enum { OUT_SPK, OUT_HP, OUT_HDMI };
+
+static int out_now(void)
+{
+	return jack_present() ? OUT_HP : !strcmp(g_audio_dev, "hdmi") ? OUT_HDMI : OUT_SPK;
+}
+
+static int att_top(void)
+{
+	int o = out_now();
+	return o == OUT_HP ? HP_ATT_TOP : o == OUT_HDMI ? HDMI_ATT_TOP : SPK_ATT_TOP;
+}
+
+static int att_bot(void)
+{
+	int o = out_now();
+	return o == OUT_HP ? HP_ATT_BOTTOM : o == OUT_HDMI ? HDMI_ATT_BOTTOM : SPK_ATT_BOTTOM;
+}
 
 /* The window is attenuation from the register's top (port/ladder.h), and
  * position 0 is then replaced by the cut. */
@@ -393,65 +420,72 @@ static int ctl_io(const char *name, long *val, int write)
 	return 0;
 }
 
-static int gain_io(long *val, int write) { return ctl_io(GAIN_CTL, val, write); }
+/* The control of the output in use: HDMI's own, or the codec's */
+static int gain_io(long *val, int write)
+{
+	return ctl_io(out_now() == OUT_HDMI ? HDMI_CTL : GAIN_CTL, val, write);
+}
 
-static int g_jack_was = -1;         /* jack state at the last write; -1 = never */
+static int g_out_was = -1;          /* the output at the last write; -1 = never */
 
 static void gain_apply(void)
 {
 	bool cut = g_level <= 0 || g_muted;
 	long v   = cut ? 0 : level_to_raw(g_level);
 
-	g_jack_was = jack_present();
+	g_out_was = out_now();
 	gain_io(&v, 1);
 }
 
-/* ARC-S: the speaker and the headphones each keep a level of their own, so
- * a plug going in or out brings back the level that output was last left
- * at. The one in use is in the codec, where the launcher and this read it at
- * each handover, as on the Pixel 2; both are in LEVELS_FILE, in RAM, which
- * the launcher writes before a game and whoever owns input keeps up to date
- * with every change (TortOS's src/device/arcs.c writes and reads the same
- * file, the same way: change one, change the other). One line,
- * "spk=N hp=N", -1 for a level not known yet. */
+/* ARC-S: the speaker, the headphones and HDMI each keep a level of their
+ * own, so a plug going in or out, or the sound moving to HDMI or off it,
+ * brings back the level that output was last left at. The one in use is in
+ * its control, where the launcher and this read it at each handover, as on
+ * the Pixel 2; all three are in LEVELS_FILE, in RAM, which the launcher
+ * writes before a game and whoever owns input keeps up to date with every
+ * change (TortOS's src/device/arcs.c writes and reads the same file, the
+ * same way: change one, change the other). One line, "spk=N hp=N hdmi=N",
+ * -1 for a level not known yet. */
 #define LEVELS_FILE "/tmp/arcs-levels"
 
 static bool g_level_moved;          /* the level changed under the host: see diatom_port_level_moved */
 
-static void levels_file_get(int *spk, int *hp)
+/* The three levels, by output (OUT_SPK, OUT_HP, OUT_HDMI) */
+static void levels_file_get(int lv[3])
 {
 	FILE *f = fopen(LEVELS_FILE, "r");
 
-	*spk = *hp = -1;
+	lv[OUT_SPK] = lv[OUT_HP] = lv[OUT_HDMI] = -1;
 	if (!f) return;
-	if (fscanf(f, "spk=%d hp=%d", spk, hp) != 2) *spk = *hp = -1;
+	if (fscanf(f, "spk=%d hp=%d hdmi=%d", &lv[OUT_SPK], &lv[OUT_HP], &lv[OUT_HDMI]) < 2)
+		lv[OUT_SPK] = lv[OUT_HP] = lv[OUT_HDMI] = -1;
 	fclose(f);
 }
 
-static void levels_file_put(int headphones, int level)
+static void levels_file_put(int out, int level)
 {
-	int spk, hp;
+	int lv[3];
 	FILE *f;
 
-	levels_file_get(&spk, &hp);
-	if (headphones) hp = level;
-	else            spk = level;
+	levels_file_get(lv);
+	lv[out] = level;
 	if (!(f = fopen(LEVELS_FILE, "w"))) return;
-	fprintf(f, "spk=%d hp=%d\n", spk, hp);
+	fprintf(f, "spk=%d hp=%d hdmi=%d\n", lv[OUT_SPK], lv[OUT_HP], lv[OUT_HDMI]);
 	fclose(f);
 }
 
-/* When the plug goes in or out: the level just used is kept for the output
- * it was on, and the other output's comes back, or, never set, the same
- * level carries over. Whoever pumps input owns the level, as on the Brick. */
+/* When the plug goes in or out, or the sound moves to HDMI or off it: the
+ * level just used is kept for the output it was on, and the new output's
+ * comes back, or, never set, the same level carries over. Whoever pumps
+ * input owns the level, as on the Brick. */
 static void gain_jack_poll(void)
 {
-	int now = jack_present(), spk, hp, back;
+	int now = out_now(), lv[3], back;
 
-	if (now == g_jack_was || g_level < 0) return;
-	if (g_jack_was >= 0) levels_file_put(g_jack_was, g_level);
-	levels_file_get(&spk, &hp);
-	back = now ? hp : spk;
+	if (now == g_out_was || g_level < 0) return;
+	if (g_out_was >= 0) levels_file_put(g_out_was, g_level);
+	levels_file_get(lv);
+	back = lv[now];
 	if (back >= 0 && back <= GAIN_LEVELS) g_level = back;
 	gain_apply();
 	g_level_moved = true;
@@ -1570,7 +1604,7 @@ void diatom_port_input_reset(void)
 void diatom_port_level_invalidate(void)
 {
 	g_level    = -1;
-	g_jack_was = -1;
+	g_out_was  = -1;
 }
 
 int diatom_port_level_positions(diatom_level_kind kind)
@@ -1619,7 +1653,7 @@ void diatom_port_level_write(diatom_level_kind kind, int pos)
 	case DIATOM_LEVEL_VOLUME:
 		g_level = pos;
 		gain_apply();
-		levels_file_put(jack_present(), pos);
+		levels_file_put(out_now(), pos);
 		break;
 	case DIATOM_LEVEL_BRIGHTNESS:
 		if (pos < 0)             pos = 0;
