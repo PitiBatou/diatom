@@ -46,7 +46,12 @@ typedef enum {
  * cannot be asked to present before it has been told how. */
 typedef enum {
 	DIATOM_FILTER_NEAREST,
-	DIATOM_FILTER_SHARP
+	DIATOM_FILTER_SHARP,
+	/* The RG ARC-S's Looks; another port draws them as nearest */
+	DIATOM_FILTER_SMOOTH,
+	DIATOM_FILTER_SHIMMERLESS,
+	DIATOM_FILTER_GRID,
+	DIATOM_FILTER_SCANLINES
 } diatom_filter;
 
 typedef struct { int x, y, w, h; } diatom_rect;

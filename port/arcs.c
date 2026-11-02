@@ -136,6 +136,7 @@ static bool g_present_debug;
 
 /* GL objects, all owned by the thread. */
 static GLuint g_prog_plain, g_prog_sharp, g_prog_solid;
+static GLuint g_prog_shimmerless, g_prog_grid, g_prog_scanlines;  /* on first use */
 static GLuint g_frame_tex, g_overlay_tex;
 static int    g_tex_w = -1, g_tex_h = -1;
 static diatom_pixfmt g_tex_fmt;
@@ -597,6 +598,8 @@ static const char *SHARP_SHADER =
 	"	o_color = panel(texture(u_tex, (p + 0.5 + f) / u_size));\n"
 	"}\n";
 
+#include "arcs_looks.h"
+
 static const char *SOLID_SHADER =
 	"#version 300 es\n"
 	"precision mediump float;\n"
@@ -830,13 +833,32 @@ static void matrix_load(void)
 	port_logf(DIATOM_LOG_INFO, "arcs: color matrix from %s", MATRIX_PATH);
 }
 
+/* The Look's program, compiled the first time it's chosen, so a boot pays only
+ * for the one in use. A shader that won't build draws as nearest. */
+static GLuint look_program(diatom_filter filter)
+{
+	GLuint *slot = NULL;
+	const char *src = NULL;
+
+	switch (filter) {
+	case DIATOM_FILTER_SHARP: return g_prog_sharp;
+	case DIATOM_FILTER_SHIMMERLESS: slot = &g_prog_shimmerless; src = SHIMMERLESS_SHADER; break;
+	case DIATOM_FILTER_GRID:        slot = &g_prog_grid;        src = GRID_SHADER; break;
+	case DIATOM_FILTER_SCANLINES:   slot = &g_prog_scanlines;   src = SCANLINES_SHADER; break;
+	default: return g_prog_plain;
+	}
+	if (!*slot && !(*slot = link_program(src)))
+		return g_prog_plain;
+	return *slot;
+}
+
 /* Draw one frame and whatever is over it, onto the current target. */
 static void draw_scene(const mailbox_frame *f, bool overlay_live, bool osd_live,
                        int osd_kind, int osd_level, int osd_max, bool lowbat,
                        bool turned)
 {
-	GLuint prog = f->filter == DIATOM_FILTER_SHARP ? g_prog_sharp : g_prog_plain;
-	GLint  filter = f->filter == DIATOM_FILTER_SHARP ? GL_LINEAR : GL_NEAREST;
+	GLuint prog = look_program(f->filter);
+	GLint  filter = f->filter == DIATOM_FILTER_NEAREST ? GL_NEAREST : GL_LINEAR;
 
 	glClearColor(0, 0, 0, 1);
 	glClear(GL_COLOR_BUFFER_BIT);
@@ -851,7 +873,7 @@ static void draw_scene(const mailbox_frame *f, bool overlay_live, bool osd_live,
 	glUniform1i(glGetUniformLocation(prog, "u_panel"), g_matrix_on);
 	/* The scale on glass: on HDMI dst is in the surface's pixels, which the
 	 * frame then scales again (1.5 times at 720p). */
-	if (prog == g_prog_sharp)
+	if (prog != g_prog_plain)
 		glUniform2f(glGetUniformLocation(prog, "u_scale"),
 		            (float)f->dst.w / (float)f->w * (turned ? 1.0f : g_pic_w / (float)g_surface_w),
 		            (float)f->dst.h / (float)f->h * (turned ? 1.0f : g_pic_h / (float)g_surface_h));
@@ -1095,6 +1117,7 @@ static bool gl_start(void)
 		return false;
 	}
 
+	g_prog_shimmerless = g_prog_grid = g_prog_scanlines = 0;
 	g_prog_plain = link_program(PLAIN_SHADER);
 	g_prog_sharp = link_program(SHARP_SHADER);
 	g_prog_solid = link_program(SOLID_SHADER);
@@ -1455,7 +1478,11 @@ void diatom_port_present(const void *src, int w, int h, size_t pitch,
 			          "(surface %dx%d) %s",
 			          w, h, pitch, (int)fmt, dst.w, dst.h, dst.x, dst.y,
 			          g_surface_w, g_surface_h,
-			          filter == DIATOM_FILTER_SHARP ? "sharp" : "nearest");
+			          filter == DIATOM_FILTER_SHARP ? "sharp" :
+			          filter == DIATOM_FILTER_SMOOTH ? "smooth" :
+			          filter == DIATOM_FILTER_SHIMMERLESS ? "shimmerless" :
+			          filter == DIATOM_FILTER_GRID ? "grid" :
+			          filter == DIATOM_FILTER_SCANLINES ? "scanlines" : "nearest");
 		}
 	}
 	memcpy(f->pixels, src, need);

@@ -44,6 +44,14 @@ so the frontend can be exercised with no third-party binary present.
 
 ## Libraries it links
 
+## Sharp-Shimmerless-Shader (RG ARC-S only)
+
+`port/arcs_looks.h` ports the fragment programs of its sharp-shimmerless, -grid
+and -scanlines shaders to this port's GLES 3 pass.
+
+- **By zadpos (Woohyun-Kang)**, https://github.com/Woohyun-Kang/Sharp-Shimmerless-Shader, commit 2a74e7a
+- **Public domain, CC0 1.0 Universal**
+
 None are carried in this repository or shipped with diatom. It links against
 zlib (zipped games), SDL2 (the window, input and sound where SDL drives them)
 and, on each device, the system's ALSA and graphics libraries (OpenGL ES and

@@ -482,7 +482,14 @@ static void usage(void)
 
 static const char *filter_name(diatom_filter f)
 {
-	return f == DIATOM_FILTER_SHARP ? "sharp" : "nearest";
+	switch (f) {
+	case DIATOM_FILTER_SHARP:       return "sharp";
+	case DIATOM_FILTER_SMOOTH:      return "smooth";
+	case DIATOM_FILTER_SHIMMERLESS: return "shimmerless";
+	case DIATOM_FILTER_GRID:        return "grid";
+	case DIATOM_FILTER_SCANLINES:   return "scanlines";
+	default:                        return "nearest";
+	}
 }
 
 static void apply_display(int mode, diatom_filter filter)
@@ -1016,6 +1023,10 @@ static void display_set(const diatom_msg *m)
 	if (m->dfilter[0]) {
 		if      (!strcmp(m->dfilter, "nearest")) filter = DIATOM_FILTER_NEAREST;
 		else if (!strcmp(m->dfilter, "sharp"))   filter = DIATOM_FILTER_SHARP;
+		else if (!strcmp(m->dfilter, "smooth"))  filter = DIATOM_FILTER_SMOOTH;
+		else if (!strcmp(m->dfilter, "shimmerless")) filter = DIATOM_FILTER_SHIMMERLESS;
+		else if (!strcmp(m->dfilter, "grid"))    filter = DIATOM_FILTER_GRID;
+		else if (!strcmp(m->dfilter, "scanlines")) filter = DIATOM_FILTER_SCANLINES;
 		else {
 			diatom_proto_send("ERROR\tcode=bad_display\tmsg=%s", m->dfilter);
 			return;

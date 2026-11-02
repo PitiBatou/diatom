@@ -9,6 +9,15 @@ v2.1.1 ships (upstream has no tag for it). The RK817 headroom that commit
 gives the Pixel 2 isn't in `port/arcs.c`: the ARC-S played the same loud
 intro clean on its speaker and headphones.
 
+## Looks
+
+The RG ARC-S draws five Looks, chosen by SETDISPLAY's `filter` field: nearest,
+`smooth` (bilinear), and `shimmerless`, `grid` and `scanlines`, single-pass
+shaders from Sharp-Shimmerless-Shader (`port/arcs_looks.h`), each compiled the
+first time it's chosen. The shared code gains only their names:
+`include/diatom_port.h` (the enum) and `src/main.c` (the parser and
+`filter_name`). Other ports draw any of them as nearest.
+
 ## About this project
 
 RikuGame was built with AI assistance throughout: the code, kernel and build
