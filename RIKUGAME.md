@@ -4,7 +4,10 @@ This is the `arc-s` branch of diatom, part of RikuGame (陸亀, "tortoise"),
 a port of TortOS, diatom and plastron to the Anbernic RG ARC-S. It adds the
 device's port, `port/arcs.c` (`make PORT=arcs`), the C and Z buttons the
 ARC's third column of face buttons needs, and one optional hook
-(`diatom_port_level_moved`).
+(`diatom_port_level_moved`). Based on upstream's c52c347, the diatom TortOS
+v2.1.1 ships (upstream has no tag for it). The RK817 headroom that commit
+gives the Pixel 2 isn't in `port/arcs.c`: the ARC-S played the same loud
+intro clean on its speaker and headphones.
 
 ## About this project
 
