@@ -52,6 +52,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <dirent.h>
 #include <unistd.h>
 
 #include "diatom_port.h"
@@ -136,7 +137,6 @@ static bool g_present_debug;
 
 /* GL objects, all owned by the thread. */
 static GLuint g_prog_plain, g_prog_sharp, g_prog_solid;
-static GLuint g_prog_shimmerless, g_prog_grid, g_prog_scanlines;  /* on first use */
 static GLuint g_frame_tex, g_overlay_tex;
 static int    g_tex_w = -1, g_tex_h = -1;
 static diatom_pixfmt g_tex_fmt;
@@ -598,7 +598,6 @@ static const char *SHARP_SHADER =
 	"	o_color = panel(texture(u_tex, (p + 0.5 + f) / u_size));\n"
 	"}\n";
 
-#include "arcs_looks.h"
 
 static const char *SOLID_SHADER =
 	"#version 300 es\n"
@@ -837,19 +836,7 @@ static void matrix_load(void)
  * for the one in use. A shader that won't build draws as nearest. */
 static GLuint look_program(diatom_filter filter)
 {
-	GLuint *slot = NULL;
-	const char *src = NULL;
-
-	switch (filter) {
-	case DIATOM_FILTER_SHARP: return g_prog_sharp;
-	case DIATOM_FILTER_SHIMMERLESS: slot = &g_prog_shimmerless; src = SHIMMERLESS_SHADER; break;
-	case DIATOM_FILTER_GRID:        slot = &g_prog_grid;        src = GRID_SHADER; break;
-	case DIATOM_FILTER_SCANLINES:   slot = &g_prog_scanlines;   src = SCANLINES_SHADER; break;
-	default: return g_prog_plain;
-	}
-	if (!*slot && !(*slot = link_program(src)))
-		return g_prog_plain;
-	return *slot;
+	return filter == DIATOM_FILTER_SHARP ? g_prog_sharp : g_prog_plain;
 }
 
 /* A shader from a file, for trying shaders: LOOKS_DIR/<name>.glsl, a single-pass
@@ -999,6 +986,67 @@ static void look_refresh(void)
 		}
 	}
 	free(mask);
+}
+
+/* Trying Looks side by side: with a file .hotkey in the folder, R2 and L2 step
+ * through its shaders in a game, and neither reaches the core. Without it they
+ * are the game's as ever. The launcher learns the choice from /tmp/arcs-look
+ * when its menu opens, so its Look row names what is on screen. */
+static int  g_look_step;
+
+/* Asked at each press and release, never once at start: the folder can be filled
+ * while a game runs, and a resident Diatom lives across every game. */
+static bool look_keys_on(void)
+{
+	static int last_errno = -1;
+
+	if (access(LOOKS_DIR "/.hotkey", F_OK) == 0) return true;
+	if (errno != last_errno) {
+		last_errno = errno;
+		port_logf(DIATOM_LOG_INFO, "arcs: look keys off: %s", strerror(errno));
+	}
+	return false;
+}
+
+static int look_name_cmp(const void *a, const void *b)
+{
+	return strcmp((const char *)a, (const char *)b);
+}
+
+const char *diatom_port_look_step(void)
+{
+	static char names[64][LOOK_NAME_MAX];
+	char want[LOOK_NAME_MAX];
+	DIR *dir;
+	struct dirent *e;
+	FILE *out;
+	int n = 0, i, at = -1, d = g_look_step;
+
+	if (!d) return NULL;
+	g_look_step = 0;
+	if (!(dir = opendir(LOOKS_DIR))) return NULL;
+	while ((e = readdir(dir)) && n < 64) {
+		size_t len = strlen(e->d_name);
+
+		if (len < 6 || len - 5 >= LOOK_NAME_MAX || strcmp(e->d_name + len - 5, ".glsl")) continue;
+		snprintf(names[n++], LOOK_NAME_MAX, "%.*s", (int)(len - 5), e->d_name);
+	}
+	closedir(dir);
+	if (!n) return NULL;
+	qsort(names, (size_t)n, sizeof names[0], look_name_cmp);
+
+	pthread_mutex_lock(&g_mx);
+	memcpy(want, g_look_want, sizeof want);
+	pthread_mutex_unlock(&g_mx);
+	for (i = 0; i < n; i++)
+		if (!strcmp(names[i], want)) at = i;
+	at = at < 0 ? (d > 0 ? 0 : n - 1) : ((at + d) % n + n) % n;
+
+	if ((out = fopen("/tmp/arcs-look", "w"))) {
+		fprintf(out, "file:%s\n", names[at]);
+		fclose(out);
+	}
+	return names[at];
 }
 
 /* What a RetroArch shader expects to be told. */
@@ -1304,7 +1352,6 @@ static bool gl_start(void)
 		return false;
 	}
 
-	g_prog_shimmerless = g_prog_grid = g_prog_scanlines = 0;
 	g_prog_look = g_look_mask = 0;
 	g_look_have[0] = '\0';
 	g_prog_plain = link_program(PLAIN_SHADER);
@@ -1455,11 +1502,15 @@ static void output_follow(void)
 	static uint64_t last;
 	uint64_t now = diatom_port_now_us();
 	int cable;
+	/* The launcher's menu chose another HDMI mode while the game was paused:
+	 * checked before any frame goes up on the old surface. */
+	bool moved = access("/tmp/arcs-hdmi-moved", F_OK) == 0;
 
-	if (now - last < 250000) return;
+	if (moved) unlink("/tmp/arcs-hdmi-moved");
+	if (!moved && now - last < 250000) return;
 	last = now;
 	cable = hdmi_cable();
-	if (cable < 0 || cable == g_cable_built) return;
+	if (cable < 0 || (!moved && cable == g_cable_built)) return;
 	g_cable_built = cable;
 
 	eglMakeCurrent(g_egl_display, EGL_NO_SURFACE, EGL_NO_SURFACE, g_egl_context);
@@ -1669,9 +1720,6 @@ void diatom_port_present(const void *src, int w, int h, size_t pitch,
 			          g_surface_w, g_surface_h,
 			          filter == DIATOM_FILTER_SHARP ? "sharp" :
 			          filter == DIATOM_FILTER_SMOOTH ? "smooth" :
-			          filter == DIATOM_FILTER_SHIMMERLESS ? "shimmerless" :
-			          filter == DIATOM_FILTER_GRID ? "grid" :
-			          filter == DIATOM_FILTER_SCANLINES ? "scanlines" :
 			          filter == DIATOM_FILTER_FILE ? "file" : "nearest");
 		}
 	}
@@ -1856,6 +1904,8 @@ static void pad_resync(void)
 	for (i = 0; i < sizeof keymap / sizeof keymap[0]; i++)
 		if (BIT_IS_SET(keys, keymap[i].code))
 			g_buttons |= DIATOM_BIT(keymap[i].btn);
+	if ((g_buttons & (DIATOM_BIT(DIATOM_BTN_L2) | DIATOM_BIT(DIATOM_BTN_R2))) && look_keys_on())
+		g_buttons &= ~(DIATOM_BIT(DIATOM_BTN_L2) | DIATOM_BIT(DIATOM_BTN_R2));
 }
 
 /* Normally found already, by jack_open's scan, which runs first. */
@@ -1900,6 +1950,11 @@ void diatom_port_input_poll(void)
 			if (ev[i].type != EV_KEY || ev[i].value == 2) continue;
 			if (g_input_debug)
 				port_logf(DIATOM_LOG_DEBUG, "key %d -> %d", ev[i].code, ev[i].value);
+			if ((ev[i].code == BTN_TL2 || ev[i].code == BTN_TR2) && look_keys_on()) {
+				if (ev[i].value) g_look_step += ev[i].code == BTN_TR2 ? 1 : -1;
+				port_logf(DIATOM_LOG_INFO, "arcs: look key %d %d", ev[i].code, ev[i].value);
+				continue;
+			}
 			for (k = 0; k < sizeof keymap / sizeof keymap[0]; k++) {
 				if (keymap[k].code != ev[i].code) continue;
 				if (ev[i].value) g_buttons |=  DIATOM_BIT(keymap[k].btn);

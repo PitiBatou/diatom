@@ -11,12 +11,15 @@ intro clean on its speaker and headphones.
 
 ## Looks
 
-The RG ARC-S draws five Looks, chosen by SETDISPLAY's `filter` field: nearest,
-`smooth` (bilinear), and `shimmerless`, `grid` and `scanlines`, single-pass
-shaders from Sharp-Shimmerless-Shader (`port/arcs_looks.h`), each compiled the
-first time it's chosen. The shared code gains only their names:
-`include/diatom_port.h` (the enum) and `src/main.c` (the parser and
-`filter_name`). Other ports draw any of them as nearest.
+The RG ARC-S draws nearest and `smooth` (bilinear), and any single-pass RetroArch
+GLSL shader from the card's looks folder, chosen by SETDISPLAY's `filter` field as
+`file:<name>` (`port/arcs.c`). No shader is compiled in. The shared code gains the
+enum value (`include/diatom_port.h`) and its name and parser case (`src/main.c`), plus
+the weak hooks `diatom_port_look_file` and `diatom_port_look_step`. Other ports draw a
+file as nearest.
+
+For testing only, and to be removed: a file `.hotkey` in that folder gives R2 and L2 to
+stepping through the shaders in a game (`diatom_port_look_step`).
 
 ## About this project
 

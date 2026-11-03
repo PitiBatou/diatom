@@ -485,14 +485,16 @@ __attribute__((weak)) void diatom_port_look_file(const char *name)
 	(void)name;
 }
 
+__attribute__((weak)) const char *diatom_port_look_step(void)
+{
+	return NULL;
+}
+
 static const char *filter_name(diatom_filter f)
 {
 	switch (f) {
 	case DIATOM_FILTER_SHARP:       return "sharp";
 	case DIATOM_FILTER_SMOOTH:      return "smooth";
-	case DIATOM_FILTER_SHIMMERLESS: return "shimmerless";
-	case DIATOM_FILTER_GRID:        return "grid";
-	case DIATOM_FILTER_SCANLINES:   return "scanlines";
 	case DIATOM_FILTER_FILE:        return "file";
 	default:                        return "nearest";
 	}
@@ -1030,9 +1032,6 @@ static void display_set(const diatom_msg *m)
 		if      (!strcmp(m->dfilter, "nearest")) filter = DIATOM_FILTER_NEAREST;
 		else if (!strcmp(m->dfilter, "sharp"))   filter = DIATOM_FILTER_SHARP;
 		else if (!strcmp(m->dfilter, "smooth"))  filter = DIATOM_FILTER_SMOOTH;
-		else if (!strcmp(m->dfilter, "shimmerless")) filter = DIATOM_FILTER_SHIMMERLESS;
-		else if (!strcmp(m->dfilter, "grid"))    filter = DIATOM_FILTER_GRID;
-		else if (!strcmp(m->dfilter, "scanlines")) filter = DIATOM_FILTER_SCANLINES;
 		else if (!strncmp(m->dfilter, "file:", 5)) {
 			filter = DIATOM_FILTER_FILE;
 			diatom_port_look_file(m->dfilter + 5);
@@ -1647,6 +1646,15 @@ static int run_session_inner(const diatom_session *sn)
 		diatom_levels_frame();
 		levels_tick();
 		audio_tick();
+
+		{
+			const char *look = diatom_port_look_step();
+
+			if (look) {
+				diatom_port_look_file(look);
+				apply_display(g_mode, DIATOM_FILTER_FILE);
+			}
+		}
 
 		buttons = diatom_port_input_state();
 		idle_note_input(buttons != 0);
