@@ -18,6 +18,9 @@ enum value (`include/diatom_port.h`) and its name and parser case (`src/main.c`)
 the weak hooks `diatom_port_look_file` and `diatom_port_look_step`. Other ports draw a
 file as nearest.
 
+Overlays, panel only: a PNG with alpha drawn over the game (`port/arcs.c`, decoded by
+`vendor/stb/stb_image.h`).
+
 For testing only, and to be removed: a file `.hotkey` in that folder gives R2 and L2 to
 stepping through the shaders in a game (`diatom_port_look_step`).
 

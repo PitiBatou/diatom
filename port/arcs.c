@@ -1049,6 +1049,78 @@ const char *diatom_port_look_step(void)
 	return names[at];
 }
 
+/* An overlay in the RetroArch sense, a bezel or LCD grid over the game, panel only:
+ * a PNG with alpha, drawn pixel for pixel from the top-left, as its grid is made
+ * for exact pixels, between the game and the notices. Named bezel here as OVERLAY
+ * is Diatom's timed notice. Step 1, for testing: chosen by /tmp/arcs-bezel, one line,
+ * "x y w h path": the game's rect on the panel, as the overlay's own instructions
+ * give it (w 0: leave the rect alone), then the file. No file: none. */
+#define STB_IMAGE_STATIC
+#define STB_IMAGE_IMPLEMENTATION
+#define STBI_ONLY_PNG
+#define STBI_NO_LINEAR
+#define STBI_NO_HDR
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#pragma GCC diagnostic ignored "-Wsign-compare"
+#pragma GCC diagnostic ignored "-Wmissing-field-initializers"
+#include "../vendor/stb/stb_image.h"
+#pragma GCC diagnostic pop
+
+static GLuint g_bezel_tex;
+static int    g_bezel_w, g_bezel_h;
+static int    g_bezel_x, g_bezel_y, g_bezel_rw, g_bezel_rh;
+static char   g_bezel_have[320];
+
+static void bezel_refresh(void)
+{
+	static uint64_t last;
+	uint64_t now = diatom_port_now_us();
+	char line[sizeof g_bezel_have] = "";
+	FILE *f;
+	unsigned char *px;
+	int x = 0, y = 0, w = 0, h = 0, off = 0, iw, ih, n;
+
+	if (now - last < 250000) return;
+	last = now;
+	if ((f = fopen("/tmp/arcs-bezel", "r"))) {
+		if (!fgets(line, sizeof line, f)) line[0] = '\0';
+		fclose(f);
+		line[strcspn(line, "\n")] = '\0';
+	}
+	if (!strcmp(line, g_bezel_have)) return;
+	snprintf(g_bezel_have, sizeof g_bezel_have, "%s", line);
+
+	if (g_bezel_tex) glDeleteTextures(1, &g_bezel_tex);
+	g_bezel_tex = 0;
+	g_bezel_rw = 0;
+	if (sscanf(line, "%d %d %d %d %n", &x, &y, &w, &h, &off) < 4 || !line[off]) return;
+	if (!(px = stbi_load(line + off, &iw, &ih, &n, 4))) {
+		port_logf(DIATOM_LOG_ERROR, "arcs: overlay %s: %s", line + off, stbi_failure_reason());
+		return;
+	}
+	glGenTextures(1, &g_bezel_tex);
+	glBindTexture(GL_TEXTURE_2D, g_bezel_tex);
+	glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+	glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, iw, ih, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
+	glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+	stbi_image_free(px);
+	g_bezel_w = iw;
+	g_bezel_h = ih;
+	g_bezel_x = x;
+	g_bezel_y = y;
+	g_bezel_rw = w;
+	g_bezel_rh = h;
+	port_logf(DIATOM_LOG_INFO, "arcs: overlay %s, %dx%d, game at %dx%d+%d+%d, in %llu us",
+	          line + off, iw, ih, w, h, x, y,
+	          (unsigned long long)(diatom_port_now_us() - now));
+}
+
 /* What a RetroArch shader expects to be told. */
 static void look_uniforms(GLuint prog, const mailbox_frame *f, float out_w, float out_h, bool turned)
 {
@@ -1081,7 +1153,17 @@ static void draw_scene(const mailbox_frame *f, bool overlay_live, bool osd_live,
 	GLuint prog;
 	GLint  filter;
 	bool   from_file = false;
+	diatom_rect dst = f->dst;
 
+	if (turned) {
+		bezel_refresh();
+		if (g_bezel_tex && g_bezel_rw > 0) {
+			dst.x = g_bezel_x;
+			dst.y = g_bezel_y;
+			dst.w = g_bezel_rw;
+			dst.h = g_bezel_rh;
+		}
+	}
 	if (f->filter == DIATOM_FILTER_FILE) {
 		look_refresh();
 		from_file = g_prog_look != 0;
@@ -1106,14 +1188,14 @@ static void draw_scene(const mailbox_frame *f, bool overlay_live, bool osd_live,
 	 * frame then scales again (1.5 times at 720p). */
 	if (prog != g_prog_plain)
 		glUniform2f(glGetUniformLocation(prog, "u_scale"),
-		            (float)f->dst.w / (float)f->w * (turned ? 1.0f : g_pic_w / (float)g_surface_w),
-		            (float)f->dst.h / (float)f->h * (turned ? 1.0f : g_pic_h / (float)g_surface_h));
+		            (float)dst.w / (float)f->w * (turned ? 1.0f : g_pic_w / (float)g_surface_w),
+		            (float)dst.h / (float)f->h * (turned ? 1.0f : g_pic_h / (float)g_surface_h));
 	if (from_file)
 		look_uniforms(prog, f,
-		              (float)f->dst.w * (turned ? 1.0f : g_pic_w / (float)g_surface_w),
-		              (float)f->dst.h * (turned ? 1.0f : g_pic_h / (float)g_surface_h), turned);
+		              (float)dst.w * (turned ? 1.0f : g_pic_w / (float)g_surface_w),
+		              (float)dst.h * (turned ? 1.0f : g_pic_h / (float)g_surface_h), turned);
 	/* dst may reach past the surface (fill, overscale): GL clips it. */
-	draw_quad((float)f->dst.x, (float)f->dst.y, (float)f->dst.w, (float)f->dst.h,
+	draw_quad((float)dst.x, (float)dst.y, (float)dst.w, (float)dst.h,
 	          from_file ? 1.0f : (float)f->w, from_file ? 1.0f : (float)f->h, turned);
 
 	/* Alpha in the target stays 1 whatever is blended over it: the scanout
@@ -1121,6 +1203,18 @@ static void draw_scene(const mailbox_frame *f, bool overlay_live, bool osd_live,
 	 * ignore it (the Brick's composited per pixel - see brick.c, g_opaque). */
 	glEnable(GL_BLEND);
 	glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
+	if (turned && g_bezel_tex) {
+		glBindTexture(GL_TEXTURE_2D, g_bezel_tex);
+		glUseProgram(g_prog_plain);
+		glUniform1i(glGetUniformLocation(g_prog_plain, "u_tex"), 0);
+		glUniform2f(glGetUniformLocation(g_prog_plain, "u_size"),
+		            (float)g_bezel_w, (float)g_bezel_h);
+		glUniformMatrix3fv(glGetUniformLocation(g_prog_plain, "u_matrix"), 1, GL_TRUE,
+		                   g_matrix);
+		glUniform1i(glGetUniformLocation(g_prog_plain, "u_panel"), g_matrix_on);
+		draw_quad(0, 0, (float)g_bezel_w, (float)g_bezel_h,
+		          (float)g_bezel_w, (float)g_bezel_h, turned);
+	}
 	if (overlay_live) {
 		float x0 = (float)((g_surface_w - g_ov_w) / 2);
 		float y0 = (float)(g_surface_h - g_ov_h - g_surface_h / 24);
@@ -1354,6 +1448,8 @@ static bool gl_start(void)
 
 	g_prog_look = g_look_mask = 0;
 	g_look_have[0] = '\0';
+	g_bezel_tex = 0;
+	g_bezel_have[0] = '\0';
 	g_prog_plain = link_program(PLAIN_SHADER);
 	g_prog_sharp = link_program(SHARP_SHADER);
 	g_prog_solid = link_program(SOLID_SHADER);

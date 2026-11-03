@@ -42,6 +42,13 @@ the responsibility of whoever distributes them.
 `test/stubcore.c` is diatom's own code: a libretro core that is not an emulator,
 so the frontend can be exercised with no third-party binary present.
 
+## stb_image (RG ARC-S only)
+
+`vendor/stb/stb_image.h` decodes the overlays' PNG files in `port/arcs.c`. Unchanged.
+
+- **By Sean Barrett and contributors**, https://github.com/nothings/stb, v2.30, commit d14d46f
+- **Public domain (Unlicense) or MIT**, at the reader's choice; the text is at the end of the file
+
 ## Libraries it links
 
 None are carried in this repository or shipped with diatom. It links against
