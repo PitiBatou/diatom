@@ -214,7 +214,7 @@ typedef struct {
 	char dmode[32];        /* SETDISPLAY: a name from diatom_modes[].
 	                        * SETCHANNELS: one from diatom_channels_names[].
 	                        * Both arrive as `mode=`, so one slot. */
-	char dfilter[16];      /* SETDISPLAY: nearest | sharp */
+	char dfilter[48];      /* SETDISPLAY: nearest | sharp | ... | file:<name> */
 	int  index, count;     /* SETLEVEL: `count` is POSITIONS, not a max index.
 	                        * OVERLAY: `count` is the duration in ms, sent as
 	                        * `ms=`. One slot, two verbs, no second name. */

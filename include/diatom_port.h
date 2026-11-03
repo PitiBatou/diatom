@@ -51,7 +51,8 @@ typedef enum {
 	DIATOM_FILTER_SMOOTH,
 	DIATOM_FILTER_SHIMMERLESS,
 	DIATOM_FILTER_GRID,
-	DIATOM_FILTER_SCANLINES
+	DIATOM_FILTER_SCANLINES,
+	DIATOM_FILTER_FILE     /* a shader from a file, named by diatom_port_look_file */
 } diatom_filter;
 
 typedef struct { int x, y, w, h; } diatom_rect;
@@ -108,6 +109,10 @@ void diatom_port_shutdown(void);
 void diatom_port_present(const void *src, int w, int h, size_t pitch,
                          diatom_pixfmt fmt, diatom_rect dst,
                          diatom_filter filter);
+
+/* The shader file DIATOM_FILTER_FILE draws with, for trying shaders on the RG
+ * ARC-S. Optional: a weak default ignores it, and the frame draws as nearest. */
+void diatom_port_look_file(const char *name);
 
 /* An image composited over the presented frame for a while, in SCREEN space -
  * the same job the port already does for its own level bar, which is why it

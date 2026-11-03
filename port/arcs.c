@@ -852,13 +852,196 @@ static GLuint look_program(diatom_filter filter)
 	return *slot;
 }
 
+/* A shader from a file, for trying shaders: LOOKS_DIR/<name>.glsl, a single-pass
+ * RetroArch GLSL shader (VERTEX and FRAGMENT in one file), after a first line
+ * "//look linear|nearest [mask]" (plastron's scripts/arcs-looks.py makes these),
+ * with <name>.mask its MASK texture. GLES 3 first, then GLES 2, as older ones
+ * are written for it. gl_FragCoord is turned to landscape for them, as a mask
+ * or a scanline by it would otherwise run the wrong way on the panel. */
+#define LOOKS_DIR "/mnt/SDCARD/.userdata/arcs/looks"
+#define LOOK_NAME_MAX 48
+
+static char   g_look_want[LOOK_NAME_MAX], g_look_have[LOOK_NAME_MAX];
+static GLuint g_prog_look, g_look_mask;
+static bool   g_look_linear;
+
+void diatom_port_look_file(const char *name)
+{
+	pthread_mutex_lock(&g_mx);
+	snprintf(g_look_want, sizeof g_look_want, "%s", name);
+	pthread_mutex_unlock(&g_mx);
+}
+
+static char *look_read(const char *path, size_t *len)
+{
+	FILE *f = fopen(path, "rb");
+	char *buf = NULL;
+	long n;
+
+	if (!f) return NULL;
+	if (fseek(f, 0, SEEK_END) == 0 && (n = ftell(f)) > 0 && n < (1L << 20) &&
+	    fseek(f, 0, SEEK_SET) == 0 && (buf = malloc((size_t)n + 1))) {
+		if (fread(buf, 1, (size_t)n, f) == (size_t)n) {
+			buf[n] = '\0';
+			if (len) *len = (size_t)n;
+		} else {
+			free(buf);
+			buf = NULL;
+		}
+	}
+	fclose(f);
+	return buf;
+}
+
+static GLuint look_shader(GLenum type, const char *version, const char *head, const char *text)
+{
+	const char *src[3] = { version, head, text };
+	GLuint s = glCreateShader(type);
+	GLint ok = 0;
+
+	glShaderSource(s, 3, src, NULL);
+	glCompileShader(s);
+	glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
+	if (!ok) {
+		char log[256] = "";
+
+		glGetShaderInfoLog(s, sizeof log, NULL, log);
+		port_logf(DIATOM_LOG_INFO, "arcs: look: %s %s: %s",
+		          type == GL_VERTEX_SHADER ? "vertex" : "fragment", version, log);
+		glDeleteShader(s);
+		return 0;
+	}
+	return s;
+}
+
+static GLuint look_build(const char *version, const char *text)
+{
+	static const char *const VERT = "#define VERTEX\n";
+	static const char *const FRAG =
+		"precision highp float;\n"
+		"precision highp int;\n"
+		"uniform vec2 look_turn;\n"
+		"vec4 look_fc() { vec4 c = gl_FragCoord; return look_turn.x > 0.0 ?"
+		" vec4(look_turn.y - c.y, look_turn.x - c.x, c.z, c.w) : c; }\n"
+		"#define gl_FragCoord look_fc()\n"
+		"#define FRAGMENT\n";
+	GLuint vs = look_shader(GL_VERTEX_SHADER, version, VERT, text);
+	GLuint fs = vs ? look_shader(GL_FRAGMENT_SHADER, version, FRAG, text) : 0;
+	GLuint p = 0;
+	GLint ok = 0;
+
+	if (fs) {
+		p = glCreateProgram();
+		glAttachShader(p, vs);
+		glAttachShader(p, fs);
+		glBindAttribLocation(p, 0, "VertexCoord");
+		glBindAttribLocation(p, 1, "TexCoord");
+		glLinkProgram(p);
+		glGetProgramiv(p, GL_LINK_STATUS, &ok);
+		if (!ok) {
+			glDeleteProgram(p);
+			p = 0;
+		}
+	}
+	if (vs) glDeleteShader(vs);
+	if (fs) glDeleteShader(fs);
+	return p;
+}
+
+/* The chosen file, when the choice has changed. On the present thread, where
+ * the context is. */
+static void look_refresh(void)
+{
+	char want[LOOK_NAME_MAX], path[LOOK_NAME_MAX + 64];
+	char *text, *mask;
+	size_t len = 0;
+
+	pthread_mutex_lock(&g_mx);
+	memcpy(want, g_look_want, sizeof want);
+	pthread_mutex_unlock(&g_mx);
+	if (!strcmp(want, g_look_have)) return;
+	memcpy(g_look_have, want, sizeof want);
+
+	if (g_prog_look) glDeleteProgram(g_prog_look);
+	if (g_look_mask) glDeleteTextures(1, &g_look_mask);
+	g_prog_look = g_look_mask = 0;
+
+	snprintf(path, sizeof path, "%s/%s.glsl", LOOKS_DIR, want);
+	if (!(text = look_read(path, NULL))) {
+		port_logf(DIATOM_LOG_ERROR, "arcs: look: no %s", path);
+		return;
+	}
+	g_look_linear = !strncmp(text, "//look linear", 13);
+	if (!(g_prog_look = look_build("#version 300 es\n", text)))
+		g_prog_look = look_build("#version 100\n", text);
+	port_logf(g_prog_look ? DIATOM_LOG_INFO : DIATOM_LOG_ERROR,
+	          "arcs: look %s %s", want, g_prog_look ? "loaded" : "won't build; drawn as nearest");
+	free(text);
+
+	snprintf(path, sizeof path, "%s/%s.mask", LOOKS_DIR, want);
+	if ((mask = look_read(path, &len)) && len > 4) {
+		const unsigned char *m = (const unsigned char *)mask;
+		int w = m[0] | m[1] << 8, h = m[2] | m[3] << 8;
+
+		if (len == 4 + (size_t)w * (size_t)h * 4) {
+			glActiveTexture(GL_TEXTURE1);
+			glGenTextures(1, &g_look_mask);
+			glBindTexture(GL_TEXTURE_2D, g_look_mask);
+			glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA,
+			             GL_UNSIGNED_BYTE, m + 4);
+			glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+			glActiveTexture(GL_TEXTURE0);
+		}
+	}
+	free(mask);
+}
+
+/* What a RetroArch shader expects to be told. */
+static void look_uniforms(GLuint prog, const mailbox_frame *f, float out_w, float out_h, bool turned)
+{
+	static const GLfloat ID[16] = { 1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1 };
+	static int frames;
+
+	glUniformMatrix4fv(glGetUniformLocation(prog, "MVPMatrix"), 1, GL_FALSE, ID);
+	glUniform1i(glGetUniformLocation(prog, "FrameDirection"), 1);
+	glUniform1i(glGetUniformLocation(prog, "FrameCount"), frames++);
+	glUniform2f(glGetUniformLocation(prog, "OutputSize"), out_w, out_h);
+	glUniform2f(glGetUniformLocation(prog, "TextureSize"), (float)f->w, (float)f->h);
+	glUniform2f(glGetUniformLocation(prog, "InputSize"), (float)f->w, (float)f->h);
+	glUniform2f(glGetUniformLocation(prog, "OrigInputSize"), (float)f->w, (float)f->h);
+	glUniform1i(glGetUniformLocation(prog, "Texture"), 0);
+	glUniform2f(glGetUniformLocation(prog, "look_turn"),
+	            turned ? (float)g_surface_h : 0.0f, turned ? (float)g_panel_h : 0.0f);
+	if (g_look_mask) {
+		glActiveTexture(GL_TEXTURE1);
+		glBindTexture(GL_TEXTURE_2D, g_look_mask);
+		glActiveTexture(GL_TEXTURE0);
+		glUniform1i(glGetUniformLocation(prog, "MASK"), 1);
+	}
+}
+
 /* Draw one frame and whatever is over it, onto the current target. */
 static void draw_scene(const mailbox_frame *f, bool overlay_live, bool osd_live,
                        int osd_kind, int osd_level, int osd_max, bool lowbat,
                        bool turned)
 {
-	GLuint prog = look_program(f->filter);
-	GLint  filter = f->filter == DIATOM_FILTER_NEAREST ? GL_NEAREST : GL_LINEAR;
+	GLuint prog;
+	GLint  filter;
+	bool   from_file = false;
+
+	if (f->filter == DIATOM_FILTER_FILE) {
+		look_refresh();
+		from_file = g_prog_look != 0;
+	}
+	prog = from_file ? g_prog_look : look_program(f->filter);
+	filter = from_file ? (g_look_linear ? GL_LINEAR : GL_NEAREST)
+	       : f->filter == DIATOM_FILTER_NEAREST || f->filter == DIATOM_FILTER_FILE ? GL_NEAREST
+	       : GL_LINEAR;
 
 	glClearColor(0, 0, 0, 1);
 	glClear(GL_COLOR_BUFFER_BIT);
@@ -877,9 +1060,13 @@ static void draw_scene(const mailbox_frame *f, bool overlay_live, bool osd_live,
 		glUniform2f(glGetUniformLocation(prog, "u_scale"),
 		            (float)f->dst.w / (float)f->w * (turned ? 1.0f : g_pic_w / (float)g_surface_w),
 		            (float)f->dst.h / (float)f->h * (turned ? 1.0f : g_pic_h / (float)g_surface_h));
+	if (from_file)
+		look_uniforms(prog, f,
+		              (float)f->dst.w * (turned ? 1.0f : g_pic_w / (float)g_surface_w),
+		              (float)f->dst.h * (turned ? 1.0f : g_pic_h / (float)g_surface_h), turned);
 	/* dst may reach past the surface (fill, overscale): GL clips it. */
 	draw_quad((float)f->dst.x, (float)f->dst.y, (float)f->dst.w, (float)f->dst.h,
-	          (float)f->w, (float)f->h, turned);
+	          from_file ? 1.0f : (float)f->w, from_file ? 1.0f : (float)f->h, turned);
 
 	/* Alpha in the target stays 1 whatever is blended over it: the scanout
 	 * format carries alpha, and this display controller is not trusted to
@@ -1118,6 +1305,8 @@ static bool gl_start(void)
 	}
 
 	g_prog_shimmerless = g_prog_grid = g_prog_scanlines = 0;
+	g_prog_look = g_look_mask = 0;
+	g_look_have[0] = '\0';
 	g_prog_plain = link_program(PLAIN_SHADER);
 	g_prog_sharp = link_program(SHARP_SHADER);
 	g_prog_solid = link_program(SOLID_SHADER);
@@ -1482,7 +1671,8 @@ void diatom_port_present(const void *src, int w, int h, size_t pitch,
 			          filter == DIATOM_FILTER_SMOOTH ? "smooth" :
 			          filter == DIATOM_FILTER_SHIMMERLESS ? "shimmerless" :
 			          filter == DIATOM_FILTER_GRID ? "grid" :
-			          filter == DIATOM_FILTER_SCANLINES ? "scanlines" : "nearest");
+			          filter == DIATOM_FILTER_SCANLINES ? "scanlines" :
+			          filter == DIATOM_FILTER_FILE ? "file" : "nearest");
 		}
 	}
 	memcpy(f->pixels, src, need);

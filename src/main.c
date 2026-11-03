@@ -480,6 +480,11 @@ static void usage(void)
 		        diatom_modes[i].name, diatom_modes[i].note);
 }
 
+__attribute__((weak)) void diatom_port_look_file(const char *name)
+{
+	(void)name;
+}
+
 static const char *filter_name(diatom_filter f)
 {
 	switch (f) {
@@ -488,6 +493,7 @@ static const char *filter_name(diatom_filter f)
 	case DIATOM_FILTER_SHIMMERLESS: return "shimmerless";
 	case DIATOM_FILTER_GRID:        return "grid";
 	case DIATOM_FILTER_SCANLINES:   return "scanlines";
+	case DIATOM_FILTER_FILE:        return "file";
 	default:                        return "nearest";
 	}
 }
@@ -1027,6 +1033,10 @@ static void display_set(const diatom_msg *m)
 		else if (!strcmp(m->dfilter, "shimmerless")) filter = DIATOM_FILTER_SHIMMERLESS;
 		else if (!strcmp(m->dfilter, "grid"))    filter = DIATOM_FILTER_GRID;
 		else if (!strcmp(m->dfilter, "scanlines")) filter = DIATOM_FILTER_SCANLINES;
+		else if (!strncmp(m->dfilter, "file:", 5)) {
+			filter = DIATOM_FILTER_FILE;
+			diatom_port_look_file(m->dfilter + 5);
+		}
 		else {
 			diatom_proto_send("ERROR\tcode=bad_display\tmsg=%s", m->dfilter);
 			return;
