@@ -1053,8 +1053,9 @@ const char *diatom_port_look_step(void)
  * a PNG with alpha, drawn pixel for pixel from the top-left, as its grid is made
  * for exact pixels, between the game and the notices. Named bezel here as OVERLAY
  * is Diatom's timed notice. Step 1, for testing: chosen by /tmp/arcs-bezel, one line,
- * "x y w h path": the game's rect on the panel, as the overlay's own instructions
- * give it (w 0: leave the rect alone), then the file. No file: none. */
+ * "x y w h opacity path": the game's rect on the panel, as the overlay's own
+ * instructions give it (w 0: leave the rect alone; w -1: whole-number lines, below), its
+ * opacity from 0 to 1, then the file. No file: none. */
 #define STB_IMAGE_STATIC
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_PNG
@@ -1080,6 +1081,7 @@ static void bezel_refresh(void)
 	FILE *f;
 	unsigned char *px;
 	int x = 0, y = 0, w = 0, h = 0, off = 0, iw, ih, n;
+	float opacity = 1.0f;
 
 	if (now - last < 250000) return;
 	last = now;
@@ -1094,10 +1096,16 @@ static void bezel_refresh(void)
 	if (g_bezel_tex) glDeleteTextures(1, &g_bezel_tex);
 	g_bezel_tex = 0;
 	g_bezel_rw = 0;
-	if (sscanf(line, "%d %d %d %d %n", &x, &y, &w, &h, &off) < 4 || !line[off]) return;
+	if (sscanf(line, "%d %d %d %d %f %n", &x, &y, &w, &h, &opacity, &off) < 5 || !line[off]) return;
 	if (!(px = stbi_load(line + off, &iw, &ih, &n, 4))) {
 		port_logf(DIATOM_LOG_ERROR, "arcs: overlay %s: %s", line + off, stbi_failure_reason());
 		return;
+	}
+	if (opacity < 1.0f) {
+		int i;
+
+		if (opacity < 0.0f) opacity = 0.0f;
+		for (i = 0; i < iw * ih; i++) px[i * 4 + 3] = (unsigned char)((float)px[i * 4 + 3] * opacity + 0.5f);
 	}
 	glGenTextures(1, &g_bezel_tex);
 	glBindTexture(GL_TEXTURE_2D, g_bezel_tex);
@@ -1116,8 +1124,8 @@ static void bezel_refresh(void)
 	g_bezel_y = y;
 	g_bezel_rw = w;
 	g_bezel_rh = h;
-	port_logf(DIATOM_LOG_INFO, "arcs: overlay %s, %dx%d, game at %dx%d+%d+%d, in %llu us",
-	          line + off, iw, ih, w, h, x, y,
+	port_logf(DIATOM_LOG_INFO, "arcs: overlay %s, %dx%d, opacity %.2f, game at %dx%d+%d+%d, in %llu us",
+	          line + off, iw, ih, (double)opacity, w, h, x, y,
 	          (unsigned long long)(diatom_port_now_us() - now));
 }
 
@@ -1162,6 +1170,17 @@ static void draw_scene(const mailbox_frame *f, bool overlay_live, bool osd_live,
 			dst.y = g_bezel_y;
 			dst.w = g_bezel_rw;
 			dst.h = g_bezel_rh;
+		} else if (g_bezel_tex && g_bezel_rw < 0 && f->h > 0) {
+			/* A CRT overlay's lines are 2 panel rows each, so a game's must be too: a
+			 * whole number of rows a line, full width, centred on an even row, whatever
+			 * height the game runs at. 243 lines is let through at 2 and clipped. */
+			int rows = (g_surface_h + 8) / f->h;
+
+			if (rows < 1) rows = 1;
+			dst.x = 0;
+			dst.w = g_surface_w;
+			dst.h = rows * f->h;
+			dst.y = ((g_surface_h - dst.h) / 2) & ~1;
 		}
 	}
 	if (f->filter == DIATOM_FILTER_FILE) {
