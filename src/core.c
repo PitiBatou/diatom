@@ -115,7 +115,7 @@ bool diatom_core_open(diatom_core *c, const char *path)
  * finds it, rather than opening it a second time. Entries are never moved or
  * removed, so a pointer handed out stays good after the lock is let go.
  */
-#define MAX_RESIDENT 8
+#define MAX_RESIDENT 16 /* RikuGame: the ARC-S has more cores than upstream's 8 */
 static diatom_core      g_resident[MAX_RESIDENT];
 static char             g_resident_path[MAX_RESIDENT][1024];
 static int              g_nresident;
@@ -261,8 +261,10 @@ bool diatom_core_start(diatom_core *c, const char *rom_path)
 	 * cores unzip for themselves, and the first real launcher found that out
 	 * on the first game it handed over. One entry per archive (the largest);
 	 * a need_fullpath core gets the extraction as a tmpfs file, since it
-	 * wants to read from disk, and everything else gets the buffer. */
-	if (diatom_zip_is(rom_path)) {
+	 * wants to read from disk, and everything else gets the buffer. A core
+	 * that sets block_extract needs the archive itself: arcade sets are a zip
+	 * of many files. */
+	if (!si.block_extract && diatom_zip_is(rom_path)) {
 		char inner[512];
 
 		if (!diatom_zip_load(rom_path, &data, &len, inner, sizeof inner)) {

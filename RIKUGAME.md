@@ -26,6 +26,13 @@ Overlays, panel only: a PNG with alpha drawn over the game (`port/arcs.c`, decod
 For testing only, and to be removed: a file `.hotkey` in that folder gives R2 and L2 to
 stepping through the shaders in a game (`diatom_port_look_step`).
 
+## Zips
+
+`src/core.c` honours libretro's `block_extract`, so a zip reaches a core that wants
+the archive whole: FBNeo's arcade sets are many files.
+`MAX_RESIDENT` is 16, as a full registry sends the extra cores down the slower path
+that restarts the screen for a game.
+
 ## About this project
 
 RikuGame was built with AI assistance throughout: the code, kernel and build
