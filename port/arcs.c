@@ -1314,8 +1314,27 @@ static void give_display(void)
 	g_have_master = false;
 }
 
+/* How frames met the screen, for the end of a game's log. The game runs on its own
+ * clock and hands frames over without waiting, so where the two rates differ a frame is
+ * now and then replaced before it is shown, or a refresh goes by with no new one. */
+static uint64_t g_stat_shown, g_stat_replaced, g_stat_repeats, g_stat_gaps;
+static uint64_t g_stat_draw_us, g_stat_draw_max_us, g_stat_draws;
+static unsigned g_stat_seq;
+static bool     g_stat_have_seq;
+#define STAT_LONG_GAP 8  /* more refreshes than this between frames: a pause, not a repeat */
+
 static void flip_done(int fd, unsigned seq, unsigned sec, unsigned usec, void *data)
 {
+	(void)fd; (void)sec; (void)usec;
+	if (g_stat_have_seq) {
+		unsigned d = seq - g_stat_seq;
+
+		if (d > STAT_LONG_GAP) g_stat_gaps++;
+		else if (d > 1) g_stat_repeats += d - 1;
+	}
+	g_stat_seq = seq;
+	g_stat_have_seq = true;
+	g_stat_shown++;
 	*(bool *)data = true;
 }
 
@@ -1745,11 +1764,18 @@ static void *present_thread(void *arg)
 			pthread_cond_broadcast(&g_idle);
 			continue;
 		}
-		if (g_present_debug) t0 = diatom_port_now_us();
+		t0 = diatom_port_now_us();
 		upload_frame(&g_frames[frame]);
 		draw_scene(&g_frames[frame], ov_live, osd_live, osd_kind, osd_level,
 		           osd_max, lowbat, g_turned);
 		eglSwapBuffers(g_egl_display, g_egl_surface);
+		{
+			uint64_t spent = diatom_port_now_us() - t0;
+
+			g_stat_draw_us += spent;
+			if (spent > g_stat_draw_max_us) g_stat_draw_max_us = spent;
+			g_stat_draws++;
+		}
 		if (g_present_debug) {
 			static int n;
 			uint64_t t1 = diatom_port_now_us();
@@ -1801,6 +1827,7 @@ void diatom_port_present(const void *src, int w, int h, size_t pitch,
 	if (i == MAILBOX_FRAMES) {
 		i = g_pending;
 		g_pending = -1;
+		g_stat_replaced++;
 	}
 	pthread_mutex_unlock(&g_mx);
 
@@ -1848,9 +1875,26 @@ void diatom_port_present(const void *src, int w, int h, size_t pitch,
 
 	pthread_mutex_lock(&g_mx);
 	g_presented = true;
+	if (g_pending >= 0) g_stat_replaced++;
 	g_pending = i;
 	pthread_cond_signal(&g_cv);
 	pthread_mutex_unlock(&g_mx);
+}
+
+void diatom_port_session_summary(void)
+{
+	pthread_mutex_lock(&g_mx);
+	printf("diatom: screen %llu frames shown, %llu replaced before showing, %llu refreshes "
+	       "repeated, %llu long gaps; draw avg %.2f ms max %.2f ms\n",
+	       (unsigned long long)g_stat_shown, (unsigned long long)g_stat_replaced,
+	       (unsigned long long)g_stat_repeats, (unsigned long long)g_stat_gaps,
+	       g_stat_draws ? (double)g_stat_draw_us / (double)g_stat_draws / 1000.0 : 0.0,
+	       (double)g_stat_draw_max_us / 1000.0);
+	g_stat_shown = g_stat_replaced = g_stat_repeats = g_stat_gaps = 0;
+	g_stat_draw_us = g_stat_draw_max_us = g_stat_draws = 0;
+	g_stat_have_seq = false;
+	pthread_mutex_unlock(&g_mx);
+	fflush(stdout);
 }
 
 void diatom_port_overlay(const uint8_t *bgra, int w, int h, unsigned ms)

@@ -113,6 +113,8 @@ void diatom_port_look_file(const char *name);
 /* A Look chosen on the device's own keys since the last ask, or NULL. Weak: a
  * port without such keys has nothing to say. */
 const char *diatom_port_look_step(void);
+/* Optional, at a game's end: anything the port measured, for the log. */
+void diatom_port_session_summary(void);
 
 /* An image composited over the presented frame for a while, in SCREEN space -
  * the same job the port already does for its own level bar, which is why it

@@ -18,6 +18,8 @@ enum value (`include/diatom_port.h`) and its name and parser case (`src/main.c`)
 the weak hooks `diatom_port_look_file` and `diatom_port_look_step`. Other ports draw a
 file as nearest.
 
+For the benchmarks, in `src/audio.c`, `src/diatom.h` and `src/main.c`: `diatom_audio_drift_stats`, rate control's mean over a session, printed after its last-sync figure, and a weak `diatom_port_session_summary` (`include/diatom_port.h`), through which `port/arcs.c` logs how frames met the screen.
+
 Overlays, panel only: a PNG with alpha drawn over the game (`port/arcs.c`, decoded by
 `vendor/stb/stb_image.h`).
 

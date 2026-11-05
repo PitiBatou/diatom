@@ -75,6 +75,9 @@ static double   g_pos;              /* read position within g_buf */
 
 static double   g_base_ratio = 1.0; /* src frames per dst frame, nominal */
 static double   g_ratio      = 1.0; /* nominal, adjusted by rate control */
+static double   g_drift_sum;        /* the correction over this session, for its summary */
+static double   g_queue_sum;
+static uint64_t g_drift_n, g_drift_limit;
 static int      g_capacity;
 static double   g_integral;
 static uint64_t g_dropped;      /* frames the port would not take */
@@ -288,6 +291,8 @@ void diatom_audio_configure(double src_rate, int dst_rate, int capacity_frames)
 	g_base_ratio = src_rate / (double)dst_rate;
 	g_ratio      = g_base_ratio;
 	g_capacity   = capacity_frames;
+	g_drift_sum = g_queue_sum = 0.0;
+	g_drift_n = g_drift_limit = 0;
 
 	build_kernel();
 	/* Start with a window's worth of silence so the first real sample is
@@ -385,6 +390,20 @@ void diatom_audio_sync(void)
 	/* Buffer filling up means we are producing too fast, so consume more source
 	 * per output frame - a larger ratio yields fewer output frames. */
 	g_ratio = g_base_ratio * (1.0 + adjust * MAX_DEVIATION);
+
+	g_drift_sum += adjust * MAX_DEVIATION;
+	g_queue_sum += (double)queued;
+	g_drift_n++;
+	if (adjust <= -1.0 || adjust >= 1.0) g_drift_limit++;
+}
+
+void diatom_audio_drift_stats(double *mean, double *at_limit, double *queue_mean)
+{
+	double n = g_drift_n ? (double)g_drift_n : 1.0;
+
+	*mean = g_drift_sum / n;
+	*at_limit = (double)g_drift_limit / n;
+	*queue_mean = g_queue_sum / n;
 }
 
 double diatom_audio_ratio_drift(void)

@@ -485,6 +485,8 @@ __attribute__((weak)) void diatom_port_look_file(const char *name)
 	(void)name;
 }
 
+__attribute__((weak)) void diatom_port_session_summary(void) {}
+
 __attribute__((weak)) const char *diatom_port_look_step(void)
 {
 	return NULL;
@@ -1905,6 +1907,14 @@ static int run_session_inner(const diatom_session *sn)
 		       g_caps.audio_buffer_frames / 2, g_caps.audio_buffer_frames);
 		printf("diatom: rate control drift %+.3f%% (max %+.3f%%)\n",
 		       diatom_audio_ratio_drift() * 100.0, 0.5);
+		{
+			double mean, at_limit, queue_mean;
+
+			diatom_audio_drift_stats(&mean, &at_limit, &queue_mean);
+			printf("diatom: rate control mean %+.3f%%, at its limit %.1f%% of the time, "
+			       "queue mean %.0f\n", mean * 100.0, at_limit * 100.0, queue_mean);
+		}
+		diatom_port_session_summary();
 		diatom_env_core_log_summary();
 	}
 
