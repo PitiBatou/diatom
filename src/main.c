@@ -489,6 +489,11 @@ __attribute__((weak)) void diatom_port_session_summary(void) {}
 
 __attribute__((weak)) void diatom_port_pause_capture(void) {}
 
+__attribute__((weak)) bool diatom_port_set_rotation(unsigned quarter_turns)
+{
+	return quarter_turns == 0;
+}
+
 
 static const char *filter_name(diatom_filter f)
 {
@@ -504,8 +509,15 @@ static void apply_display(int mode, diatom_filter filter)
 {
 	g_mode   = mode;
 	g_filter = filter;
-	g_dst = diatom_scale_rect(diatom_modes[mode].mode, g_base_w, g_base_h,
-	                          g_base_aspect, g_caps.surface_w, g_caps.surface_h);
+	/* A game the core turned a quarter (SET_ROTATION) is placed as it will be
+	 * seen: its sides swapped and its shape inverted */
+	if (diatom_env_rotation() & 1)
+		g_dst = diatom_scale_rect(diatom_modes[mode].mode, g_base_h, g_base_w,
+		                          g_base_aspect > 0 ? 1.0 / g_base_aspect : 0,
+		                          g_caps.surface_w, g_caps.surface_h);
+	else
+		g_dst = diatom_scale_rect(diatom_modes[mode].mode, g_base_w, g_base_h,
+		                          g_base_aspect, g_caps.surface_w, g_caps.surface_h);
 	printf("diatom: display %-10s %-7s %4dx%-4d at %4d,%-4d  %s\n",
 	       diatom_modes[mode].name, filter_name(filter),
 	       g_dst.w, g_dst.h, g_dst.x, g_dst.y, diatom_modes[mode].note);

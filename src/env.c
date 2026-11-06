@@ -32,6 +32,19 @@ void diatom_env_suppress(uint32_t mask)
 	g_suppress = mask;
 }
 
+static unsigned g_rotation;
+
+unsigned diatom_env_rotation(void)
+{
+	return g_rotation;
+}
+
+void diatom_env_reset_rotation(void)
+{
+	g_rotation = 0;
+	diatom_port_set_rotation(0);
+}
+
 bool diatom_env_geometry_changed(void)
 {
 	bool v = g_geometry_dirty;
@@ -221,12 +234,20 @@ static bool env_cb(unsigned cmd, void *data)
 	case MASK(RETRO_ENVIRONMENT_GET_CAN_DUPE):
 		*(bool *)data = true;
 		return true;
-	case MASK(RETRO_ENVIRONMENT_SET_ROTATION):
-		/* Declined by default - the port already owns panel rotation, and
-		 * honoring this would mean rotation twice over. Logged so we find out
-		 * if the assumption is wrong. */
-		diatom_port_log(DIATOM_LOG_INFO, "core asked for SET_ROTATION; declined");
-		return false;
+	case MASK(RETRO_ENVIRONMENT_SET_ROTATION): {
+		/* The game's own turn (a vertical arcade game), on top of whatever the
+		 * port does for its panel: taken only by a port that can draw it, and
+		 * declined by default, as before. The rect turns with it (apply_display). */
+		unsigned r = *(const unsigned *)data & 3;
+
+		if (!diatom_port_set_rotation(r)) {
+			diatom_port_log(DIATOM_LOG_INFO, "core asked for SET_ROTATION; declined");
+			return false;
+		}
+		g_rotation = r;
+		fprintf(stderr, "diatom: core turned the game %u quarter(s)\n", r);
+		return true;
+	}
 
 	/* ---- audio ---------------------------------------------------------- */
 	case MASK(RETRO_ENVIRONMENT_GET_TARGET_SAMPLE_RATE):

@@ -115,6 +115,10 @@ void diatom_port_session_summary(void);
 /* Optional, as the game pauses for the launcher's menu, before PREVIEW: a port
  * may keep the screen as the player sees it, for a launcher that draws it. */
 void diatom_port_pause_capture(void);
+/* Optional: draw the game turned this many quarter turns counter-clockwise, as a
+ * core asks with SET_ROTATION (a vertical arcade game). False declines; the
+ * weak default takes only 0. */
+bool diatom_port_set_rotation(unsigned quarter_turns);
 
 /* An image composited over the presented frame for a while, in SCREEN space -
  * the same job the port already does for its own level bar, which is why it

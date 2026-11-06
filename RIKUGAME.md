@@ -39,6 +39,17 @@ At pause, `port/arcs.c` saves the screen as the player sees it, overlay and Look
 included, to `/tmp/arcs-pause-screen.bmp` (the weak hook `diatom_port_pause_capture`,
 called in `src/main.c` before PREVIEW). TortOS draws it behind its in-game menu.
 
+## HDMI overlays and turned games
+
+On HDMI with an overlay, `port/arcs.c` draws the 16:9 bezel over the whole output and the
+game in its window (from `/tmp/arcs-bezel-hdmi`, the window in 1920x1080 pixels, snapped
+to whole output pixels). Not yet behind the in-game menu, whose capture is 4:3.
+
+A core's SET_ROTATION (FBNeo's vertical games) is now taken by a port that can draw it:
+`src/env.c` asks the weak hook `diatom_port_set_rotation` (default: decline, as before),
+`src/core.c` resets it before each load, and `src/main.c`'s `apply_display` places the
+game by its turned shape.
+
 ## About this project
 
 RikuGame was built with AI assistance throughout: the code, kernel and build

@@ -94,6 +94,10 @@ void diatom_env_bind(diatom_core *c, diatom_policy *p, diatom_port_caps *caps);
 void diatom_env_pixfmt_begin(void);
 void diatom_env_pixfmt_settle(diatom_core *c);
 bool diatom_env_geometry_changed(void);
+/* The quarter turns the core asked for (SET_ROTATION) and the port took, 0 to 3,
+ * counter-clockwise; 0 again before each game loads. */
+unsigned diatom_env_rotation(void);
+void diatom_env_reset_rotation(void);
 bool diatom_env_new_geometry(int *w, int *h, double *aspect);   /* consumes the flag */
 
 /* Buttons the host is using for itself this frame and the core must not see.

@@ -53,6 +53,7 @@
 #include <string.h>
 #include <sys/ioctl.h>
 #include <dirent.h>
+#include <math.h>
 #include <unistd.h>
 
 #include "diatom_port.h"
@@ -94,6 +95,14 @@ static int  g_panel_w, g_panel_h;
 static int  g_surface_w, g_surface_h;
 static bool g_turned;
 static bool g_capture_panel;   /* a capture laid out as the panel is, overlay and all */
+static bool g_capturing;       /* drawing into capture_front's target, not an output */
+static volatile unsigned g_game_turns;   /* the core's own quarter turns, SET_ROTATION */
+
+bool diatom_port_set_rotation(unsigned quarter_turns)
+{
+	g_game_turns = quarter_turns & 3;
+	return true;
+}
 static bool g_on_hdmi;
 
 /* Where the surface lands on the target being drawn, unturned (target_set):
@@ -705,6 +714,33 @@ static void draw_quad(float x, float y, float w, float h,
 	glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 }
 
+/* The same, the texture turned `turns` quarters counter-clockwise: each corner of the
+ * rect takes the source corner that turning brings there. */
+static void draw_quad_turned(float x, float y, float w, float h,
+                             float sw, float sh, bool turned, unsigned turns)
+{
+	static const int at[4][4] = {      /* source corner for TL, TR, BL, BR */
+		{ 0, 1, 2, 3 }, { 1, 3, 0, 2 }, { 3, 2, 1, 0 }, { 2, 0, 3, 1 },
+	};
+	float corner[8] = { 0, 0, sw, 0, 0, sh, sw, sh };
+	float pos[8], src[8];
+	int i;
+
+	for (i = 0; i < 4; i++) {
+		src[i * 2]     = corner[at[turns & 3][i] * 2];
+		src[i * 2 + 1] = corner[at[turns & 3][i] * 2 + 1];
+	}
+	to_clip(x,     y,     turned, &pos[0]);
+	to_clip(x + w, y,     turned, &pos[2]);
+	to_clip(x,     y + h, turned, &pos[4]);
+	to_clip(x + w, y + h, turned, &pos[6]);
+	glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, pos);
+	glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 0, src);
+	glEnableVertexAttribArray(0);
+	glEnableVertexAttribArray(1);
+	glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+}
+
 static void solid(float x, float y, float w, float h,
                   float r, float g, float b, float a, bool turned)
 {
@@ -1025,7 +1061,9 @@ static void bezel_refresh(void)
 
 	if (now - last < 250000) return;
 	last = now;
-	if ((f = fopen("/tmp/arcs-bezel", "r"))) {
+	/* The panel's overlay or HDMI's, each its own file from TortOS's arcs.c: an HDMI
+	 * one is a 16:9 picture with its window in 1920x1080 pixels, whatever the mode. */
+	if ((f = fopen(g_on_hdmi ? "/tmp/arcs-bezel-hdmi" : "/tmp/arcs-bezel", "r"))) {
 		if (!fgets(line, sizeof line, f)) line[0] = '\0';
 		fclose(f);
 		line[strcspn(line, "\n")] = '\0';
@@ -1053,8 +1091,9 @@ static void bezel_refresh(void)
 	glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
 	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, iw, ih, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
 	glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+	/* The panel's are drawn pixel for pixel; HDMI's scale (2/3 at 720p) */
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, g_on_hdmi ? GL_LINEAR : GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, g_on_hdmi ? GL_LINEAR : GL_NEAREST);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 	stbi_image_free(px);
@@ -1105,7 +1144,17 @@ static void draw_scene(const mailbox_frame *f, bool overlay_live, bool osd_live,
 	/* The panel's layout, its overlay included: drawn turned on the panel, or
 	 * unturned into a capture of it (capture_front, the in-game menu's backdrop). */
 	bool panel = turned || g_capture_panel;
+	/* HDMI with an overlay: the picture is the whole 16:9 output, not its 4:3 frame,
+	 * and the game goes in the overlay's window. Not in a capture, which is 4:3. */
+	bool hdmi_bezel = !panel && g_on_hdmi && !g_capturing;
+	float pic_x = g_pic_x, pic_y = g_pic_y, pic_w = g_pic_w, pic_h = g_pic_h;
+	float rx, ry, rw, rh;
+	unsigned game_turns = g_game_turns;
 
+	if (hdmi_bezel) {
+		bezel_refresh();
+		hdmi_bezel = g_bezel_tex && g_bezel_rw > 0 && g_bezel_w > 0 && g_bezel_h > 0;
+	}
 	if (panel) {
 		bezel_refresh();
 		if (g_bezel_tex && g_bezel_rw > 0) {
@@ -1125,6 +1174,28 @@ static void draw_scene(const mailbox_frame *f, bool overlay_live, bool osd_live,
 			dst.h = rows * f->h;
 			dst.y = ((g_surface_h - dst.h) / 2) & ~1;
 		}
+	}
+	rx = (float)dst.x;
+	ry = (float)dst.y;
+	rw = (float)dst.w;
+	rh = (float)dst.h;
+	if (hdmi_bezel) {
+		/* In surface units over the whole output: each surface unit is target/surface */
+		g_pic_x = 0;
+		g_pic_y = 0;
+		g_pic_w = (float)g_target_w;
+		g_pic_h = (float)g_target_h;
+		/* The window on whole output pixels (2/3 of the 1080p one at 720p is not),
+		 * so a grid or scanline shader lines up with the bezel's edges */
+		float ox = floorf((float)g_bezel_x * g_target_w / (float)g_bezel_w + 0.5f);
+		float oy = floorf((float)g_bezel_y * g_target_h / (float)g_bezel_h + 0.5f);
+		float ow = floorf((float)(g_bezel_x + g_bezel_rw) * g_target_w / (float)g_bezel_w + 0.5f) - ox;
+		float oh = floorf((float)(g_bezel_y + g_bezel_rh) * g_target_h / (float)g_bezel_h + 0.5f) - oy;
+
+		rx = ox * g_surface_w / (float)g_target_w;
+		ry = oy * g_surface_h / (float)g_target_h;
+		rw = ow * g_surface_w / (float)g_target_w;
+		rh = oh * g_surface_h / (float)g_target_h;
 	}
 	if (f->filter == DIATOM_FILTER_FILE) {
 		look_refresh();
@@ -1150,21 +1221,43 @@ static void draw_scene(const mailbox_frame *f, bool overlay_live, bool osd_live,
 	 * frame then scales again (1.5 times at 720p). */
 	if (prog != g_prog_plain)
 		glUniform2f(glGetUniformLocation(prog, "u_scale"),
-		            (float)dst.w / (float)f->w * (turned ? 1.0f : g_pic_w / (float)g_surface_w),
-		            (float)dst.h / (float)f->h * (turned ? 1.0f : g_pic_h / (float)g_surface_h));
+		            ((game_turns & 1) ? rh : rw) / (float)f->w *
+		            (turned ? 1.0f : ((game_turns & 1) ? g_pic_h / (float)g_surface_h : g_pic_w / (float)g_surface_w)),
+		            ((game_turns & 1) ? rw : rh) / (float)f->h *
+		            (turned ? 1.0f : ((game_turns & 1) ? g_pic_w / (float)g_surface_w : g_pic_h / (float)g_surface_h)));
 	if (from_file)
 		look_uniforms(prog, f,
-		              (float)dst.w * (turned ? 1.0f : g_pic_w / (float)g_surface_w),
-		              (float)dst.h * (turned ? 1.0f : g_pic_h / (float)g_surface_h), turned);
+		              ((game_turns & 1) ? rh * (turned ? 1.0f : g_pic_h / (float)g_surface_h)
+		                                : rw * (turned ? 1.0f : g_pic_w / (float)g_surface_w)),
+		              ((game_turns & 1) ? rw * (turned ? 1.0f : g_pic_w / (float)g_surface_w)
+		                                : rh * (turned ? 1.0f : g_pic_h / (float)g_surface_h)), turned);
 	/* dst may reach past the surface (fill, overscale): GL clips it. */
-	draw_quad((float)dst.x, (float)dst.y, (float)dst.w, (float)dst.h,
-	          from_file ? 1.0f : (float)f->w, from_file ? 1.0f : (float)f->h, turned);
+	draw_quad_turned(rx, ry, rw, rh,
+	                 from_file ? 1.0f : (float)f->w, from_file ? 1.0f : (float)f->h,
+	                 turned, game_turns);
 
 	/* Alpha in the target stays 1 whatever is blended over it: the scanout
 	 * format carries alpha, and this display controller is not trusted to
 	 * ignore it (the Brick's composited per pixel - see brick.c, g_opaque). */
 	glEnable(GL_BLEND);
 	glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
+	if (hdmi_bezel) {
+		glBindTexture(GL_TEXTURE_2D, g_bezel_tex);
+		glUseProgram(g_prog_plain);
+		glUniform1i(glGetUniformLocation(g_prog_plain, "u_tex"), 0);
+		glUniform2f(glGetUniformLocation(g_prog_plain, "u_size"),
+		            (float)g_bezel_w, (float)g_bezel_h);
+		glUniformMatrix3fv(glGetUniformLocation(g_prog_plain, "u_matrix"), 1, GL_TRUE,
+		                   g_matrix);
+		glUniform1i(glGetUniformLocation(g_prog_plain, "u_panel"), g_matrix_on);
+		draw_quad(0, 0, (float)g_surface_w, (float)g_surface_h,
+		          (float)g_bezel_w, (float)g_bezel_h, false);
+		/* Back to the 4:3 frame for the notices */
+		g_pic_x = pic_x;
+		g_pic_y = pic_y;
+		g_pic_w = pic_w;
+		g_pic_h = pic_h;
+	}
 	if (panel && g_bezel_tex) {
 		glBindTexture(GL_TEXTURE_2D, g_bezel_tex);
 		glUseProgram(g_prog_plain);
@@ -1493,7 +1586,9 @@ static bool capture_front(int front, const char *path)
 
 	upload_frame(&g_frames[front]);
 	g_capture_panel = !g_on_hdmi;
+	g_capturing = true;
 	draw_scene(&g_frames[front], false, false, 0, 0, 0, false, false);
+	g_capturing = false;
 	g_capture_panel = false;
 	glReadPixels(0, 0, g_surface_w, g_surface_h, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
 

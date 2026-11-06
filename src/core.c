@@ -316,6 +316,7 @@ bool diatom_core_start(diatom_core *c, const char *rom_path)
 		gi.size = len;
 	}
 
+	diatom_env_reset_rotation();
 	ok = c->load_game(&gi);
 
 	/* The core has copied whatever it needs by now; libretro does not promise
