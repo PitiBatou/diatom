@@ -93,6 +93,7 @@ static EGLConfig  g_egl_config;     /* kept for a new surface when the cable mov
 static int  g_panel_w, g_panel_h;
 static int  g_surface_w, g_surface_h;
 static bool g_turned;
+static bool g_capture_panel;   /* a capture laid out as the panel is, overlay and all */
 static bool g_on_hdmi;
 
 /* Where the surface lands on the target being drawn, unturned (target_set):
@@ -1101,8 +1102,11 @@ static void draw_scene(const mailbox_frame *f, bool overlay_live, bool osd_live,
 	GLint  filter;
 	bool   from_file = false;
 	diatom_rect dst = f->dst;
+	/* The panel's layout, its overlay included: drawn turned on the panel, or
+	 * unturned into a capture of it (capture_front, the in-game menu's backdrop). */
+	bool panel = turned || g_capture_panel;
 
-	if (turned) {
+	if (panel) {
 		bezel_refresh();
 		if (g_bezel_tex && g_bezel_rw > 0) {
 			dst.x = g_bezel_x;
@@ -1161,7 +1165,7 @@ static void draw_scene(const mailbox_frame *f, bool overlay_live, bool osd_live,
 	 * ignore it (the Brick's composited per pixel - see brick.c, g_opaque). */
 	glEnable(GL_BLEND);
 	glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
-	if (turned && g_bezel_tex) {
+	if (panel && g_bezel_tex) {
 		glBindTexture(GL_TEXTURE_2D, g_bezel_tex);
 		glUseProgram(g_prog_plain);
 		glUniform1i(glGetUniformLocation(g_prog_plain, "u_tex"), 0);
@@ -1488,7 +1492,9 @@ static bool capture_front(int front, const char *path)
 	target_set(g_surface_w, g_surface_h);
 
 	upload_frame(&g_frames[front]);
+	g_capture_panel = !g_on_hdmi;
 	draw_scene(&g_frames[front], false, false, 0, 0, 0, false, false);
+	g_capture_panel = false;
 	glReadPixels(0, 0, g_surface_w, g_surface_h, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
 
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -2443,6 +2449,17 @@ void diatom_port_shutdown(void)
 }
 
 bool diatom_port_should_quit(void) { return false; }
+
+/* The screen at pause, overlay and Look included, for TortOS's in-game menu to
+ * draw behind itself (its arcs.c, plat_pause_screen): the core's frame alone
+ * would lose both. Gone first, so a failed capture leaves nothing stale. */
+#define PAUSE_SCREEN "/tmp/arcs-pause-screen.bmp"
+void diatom_port_pause_capture(void)
+{
+	unlink(PAUSE_SCREEN);
+	if (!diatom_port_capture(PAUSE_SCREEN))
+		port_logf(DIATOM_LOG_INFO, "arcs: no pause screen");
+}
 
 bool diatom_port_capture(const char *path)
 {

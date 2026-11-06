@@ -112,6 +112,9 @@ void diatom_port_present(const void *src, int w, int h, size_t pitch,
 void diatom_port_look_file(const char *name);
 /* Optional, at a game's end: anything the port measured, for the log. */
 void diatom_port_session_summary(void);
+/* Optional, as the game pauses for the launcher's menu, before PREVIEW: a port
+ * may keep the screen as the player sees it, for a launcher that draws it. */
+void diatom_port_pause_capture(void);
 
 /* An image composited over the presented frame for a while, in SCREEN space -
  * the same job the port already does for its own level bar, which is why it

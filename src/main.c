@@ -487,6 +487,8 @@ __attribute__((weak)) void diatom_port_look_file(const char *name)
 
 __attribute__((weak)) void diatom_port_session_summary(void) {}
 
+__attribute__((weak)) void diatom_port_pause_capture(void) {}
+
 
 static const char *filter_name(diatom_filter f)
 {
@@ -670,6 +672,7 @@ static bool menu_pause(const diatom_session *sn)
 	/* The pause preview goes out BEFORE PAUSED, so by the time the launcher
 	 * hears it owns the display, the frame it will dim and draw its menu over
 	 * is already on disk. The order is the contract. */
+	diatom_port_pause_capture();
 	if (sn->preview && write_preview(sn->preview))
 		diatom_proto_send("PREVIEW\tpath=%s", sn->preview);
 

@@ -33,6 +33,12 @@ zip's folder: Nestopia loads the disk BIOS only for a path with `.fds`.
 `MAX_RESIDENT` is 16, as a full registry sends the extra cores down the slower path
 that restarts the screen for a game.
 
+## The in-game menu's backdrop
+
+At pause, `port/arcs.c` saves the screen as the player sees it, overlay and Look
+included, to `/tmp/arcs-pause-screen.bmp` (the weak hook `diatom_port_pause_capture`,
+called in `src/main.c` before PREVIEW). TortOS draws it behind its in-game menu.
+
 ## About this project
 
 RikuGame was built with AI assistance throughout: the code, kernel and build
