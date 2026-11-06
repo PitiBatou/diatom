@@ -292,6 +292,18 @@ bool diatom_core_start(diatom_core *c, const char *rom_path)
 			data = NULL;
 			gi.path = tmp;
 		} else {
+			/* The path beside the buffer names the file inside, in the zip's
+			 * folder, not the zip: a core may decide what the game is by its
+			 * extension, as Nestopia does for a Famicom Disk System .fds. It
+			 * isn't on disk, and a core given the buffer doesn't open it. */
+			static char named[1024];
+			const char *base = strrchr(inner, '/');
+			const char *slash = strrchr(rom_path, '/');
+
+			snprintf(named, sizeof named, "%.*s%s",
+			         slash ? (int)(slash - rom_path + 1) : 0, rom_path,
+			         base ? base + 1 : inner);
+			gi.path = named;
 			gi.data = data;
 			gi.size = len;
 		}
