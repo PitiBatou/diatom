@@ -115,6 +115,9 @@ void diatom_port_session_summary(void);
 /* Optional, as the game pauses for the launcher's menu, before PREVIEW: a port
  * may keep the screen as the player sees it, for a launcher that draws it. */
 void diatom_port_pause_capture(void);
+/* Optional, as a game's core is opened: its name and version as it gives them,
+ * for a port that tells its launcher (the RG ARC-S's in-game Info). */
+void diatom_port_core_named(const char *name, const char *version);
 /* Optional: draw the game turned this many quarter turns counter-clockwise, as a
  * core asks with SET_ROTATION (a vertical arcade game). False declines; the
  * weak default takes only 0. */

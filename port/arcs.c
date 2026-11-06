@@ -2565,6 +2565,17 @@ void diatom_port_shutdown(void)
 
 bool diatom_port_should_quit(void) { return false; }
 
+/* The running core's name and version, for TortOS's in-game Info (its arcs.c). */
+void diatom_port_core_named(const char *name, const char *version)
+{
+	FILE *f = fopen("/tmp/arcs-core.new", "w");
+
+	if (!f) return;
+	fprintf(f, "%s %s\n", name, version);
+	fclose(f);
+	rename("/tmp/arcs-core.new", "/tmp/arcs-core");
+}
+
 /* The screen at pause, overlay and Look included, for TortOS's in-game menu to
  * draw behind itself (its arcs.c, plat_pause_screen): the core's frame alone
  * would lose both. Gone first, so a failed capture leaves nothing stale. */

@@ -52,6 +52,12 @@ A core's SET_ROTATION (FBNeo's vertical games) is now taken by a port that can d
 `src/core.c` resets it before each load, and `src/main.c`'s `apply_display` places the
 game by its turned shape.
 
+## The core's name for the launcher
+
+`src/main.c` passes the opened core's name and version to the weak hook
+`diatom_port_core_named`; `port/arcs.c` writes them to `/tmp/arcs-core` for TortOS's in-game
+Info.
+
 ## About this project
 
 RikuGame was built with AI assistance throughout: the code, kernel and build

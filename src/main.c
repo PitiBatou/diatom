@@ -504,6 +504,12 @@ __attribute__((weak)) void diatom_port_session_summary(void) {}
 
 __attribute__((weak)) void diatom_port_pause_capture(void) {}
 
+__attribute__((weak)) void diatom_port_core_named(const char *name, const char *version)
+{
+	(void)name;
+	(void)version;
+}
+
 __attribute__((weak)) bool diatom_port_set_rotation(unsigned quarter_turns)
 {
 	return quarter_turns == 0;
@@ -1227,6 +1233,8 @@ static int run_session_inner(const diatom_session *sn)
 	printf("diatom: %s %s\n",
 	       si.library_name ? si.library_name : "?",
 	       si.library_version ? si.library_version : "?");
+	diatom_port_core_named(si.library_name ? si.library_name : "?",
+	                       si.library_version ? si.library_version : "?");
 
 	/* Most cores declare their options during core open, but not all: some
 	 * wait until content is loaded, because what they offer depends on the
