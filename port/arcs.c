@@ -1046,6 +1046,7 @@ static void look_refresh(void)
 static GLuint g_bezel_tex;
 static int    g_bezel_w, g_bezel_h;
 static int    g_bezel_x, g_bezel_y, g_bezel_rw, g_bezel_rh;
+static bool   g_bezel_whole;   /* the game at a whole-number scale in the window */
 static char   g_bezel_have[320];
 
 static void bezel_refresh(void)
@@ -1055,7 +1056,7 @@ static void bezel_refresh(void)
 	char line[sizeof g_bezel_have] = "";
 	FILE *f;
 	unsigned char *px;
-	int x = 0, y = 0, w = 0, h = 0, off = 0, iw, ih, n;
+	int x = 0, y = 0, w = 0, h = 0, whole = 0, off = 0, iw, ih, n;
 	float opacity = 1.0f;
 
 	if (now - last < 250000) return;
@@ -1073,7 +1074,7 @@ static void bezel_refresh(void)
 	if (g_bezel_tex) glDeleteTextures(1, &g_bezel_tex);
 	g_bezel_tex = 0;
 	g_bezel_rw = 0;
-	if (sscanf(line, "%d %d %d %d %f %n", &x, &y, &w, &h, &opacity, &off) < 5 || !line[off]) return;
+	if (sscanf(line, "%d %d %d %d %f %d %n", &x, &y, &w, &h, &opacity, &whole, &off) < 6 || !line[off]) return;
 	if (!(px = stbi_load(line + off, &iw, &ih, &n, 4))) {
 		port_logf(DIATOM_LOG_ERROR, "arcs: overlay %s: %s", line + off, stbi_failure_reason());
 		return;
@@ -1102,6 +1103,7 @@ static void bezel_refresh(void)
 	g_bezel_y = y;
 	g_bezel_rw = w;
 	g_bezel_rh = h;
+	g_bezel_whole = whole != 0;
 	port_logf(DIATOM_LOG_INFO, "arcs: overlay %s, %dx%d, opacity %.2f, game at %dx%d+%d+%d, in %llu us",
 	          line + off, iw, ih, (double)opacity, w, h, x, y,
 	          (unsigned long long)(diatom_port_now_us() - now));
@@ -1191,6 +1193,18 @@ static void draw_scene(const mailbox_frame *f, bool overlay_live, bool osd_live,
 		float ow = floorf((float)(g_bezel_x + g_bezel_rw) * g_target_w / (float)g_bezel_w + 0.5f) - ox;
 		float oh = floorf((float)(g_bezel_y + g_bezel_rh) * g_target_h / (float)g_bezel_h + 0.5f) - oy;
 
+		if (g_bezel_whole && f->w > 0 && f->h > 0) {
+			/* The largest whole-number scale that fits, centred on whole pixels */
+			int gw = (game_turns & 1) ? f->h : f->w, gh = (game_turns & 1) ? f->w : f->h;
+			int k = (int)ow / gw < (int)oh / gh ? (int)ow / gw : (int)oh / gh;
+
+			if (k >= 1) {
+				ox += floorf((ow - (float)(k * gw)) / 2.0f);
+				oy += floorf((oh - (float)(k * gh)) / 2.0f);
+				ow = (float)(k * gw);
+				oh = (float)(k * gh);
+			}
+		}
 		rx = ox * g_surface_w / (float)g_target_w;
 		ry = oy * g_surface_h / (float)g_target_h;
 		rw = ow * g_surface_w / (float)g_target_w;
