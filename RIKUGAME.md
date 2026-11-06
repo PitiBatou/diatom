@@ -43,7 +43,9 @@ called in `src/main.c` before PREVIEW). TortOS draws it behind its in-game menu.
 
 On HDMI with an overlay, `port/arcs.c` draws the 16:9 bezel over the whole output and the
 game in its window (from `/tmp/arcs-bezel-hdmi`, the window in 1920x1080 pixels, snapped
-to whole output pixels). Not yet behind the in-game menu, whose capture is 4:3.
+to whole output pixels). The pause capture is then 16:9 too, at the surface's height,
+for TortOS to draw its middle behind the menu and the sides around it. Saved previews are
+turned as the game is (`src/main.c`, `write_preview`).
 
 A core's SET_ROTATION (FBNeo's vertical games) is now taken by a port that can draw it:
 `src/env.c` asks the weak hook `diatom_port_set_rotation` (default: decline, as before),

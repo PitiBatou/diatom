@@ -133,11 +133,33 @@ static bool show_overlay(const char *path, unsigned ms)
  * reads, top-down rows because that is what BMP wants for a positive height...
  * negative height, rather - top-down needs biHeight < 0, and getting that
  * wrong renders every card upside down. */
+/* One pixel of the last frame, as BMP's blue, green, red */
+static void frame_px(int x, int y, unsigned char px[3])
+{
+	const unsigned char *src = (const unsigned char *)g_frame + (size_t)y * g_frame_pitch;
+
+	if (g_policy.pixfmt == DIATOM_PIX_RGB565) {
+		unsigned v = ((const unsigned short *)src)[x];
+		px[2] = (unsigned char)(((v >> 11) & 0x1f) * 255 / 31);
+		px[1] = (unsigned char)(((v >>  5) & 0x3f) * 255 / 63);
+		px[0] = (unsigned char)(( v        & 0x1f) * 255 / 31);
+	} else {   /* XRGB8888 */
+		unsigned v = ((const unsigned *)src)[x];
+		px[2] = (unsigned char)(v >> 16);
+		px[1] = (unsigned char)(v >> 8);
+		px[0] = (unsigned char)v;
+	}
+}
+
 static bool write_preview(const char *path)
 {
 	FILE *f;
 	unsigned char hdr[54];
-	int w = g_frame_w, h = g_frame_h, y, x;
+	/* Turned as the game is seen, when its core asked (SET_ROTATION): a quarter
+	 * turn counter-clockwise for each */
+	unsigned turns = diatom_env_rotation();
+	int fw = g_frame_w, fh = g_frame_h, y, x;
+	int w = (turns & 1) ? fh : fw, h = (turns & 1) ? fw : fh;
 	size_t row = (size_t)w * 3, pad = (4 - (row & 3)) & 3;
 	unsigned int size = 54 + (unsigned int)((row + pad) * (size_t)h);
 
@@ -159,21 +181,14 @@ static bool write_preview(const char *path)
 
 	/* Bottom-up, as positive-height BMP requires. */
 	for (y = h - 1; y >= 0; y--) {
-		const unsigned char *src = (const unsigned char *)g_frame
-		                         + (size_t)y * g_frame_pitch;
 		unsigned char px[3] = { 0, 0, 0 };
 
 		for (x = 0; x < w; x++) {
-			if (g_policy.pixfmt == DIATOM_PIX_RGB565) {
-				unsigned v = ((const unsigned short *)src)[x];
-				px[2] = (unsigned char)(((v >> 11) & 0x1f) * 255 / 31);
-				px[1] = (unsigned char)(((v >>  5) & 0x3f) * 255 / 63);
-				px[0] = (unsigned char)(( v        & 0x1f) * 255 / 31);
-			} else {   /* XRGB8888 */
-				unsigned v = ((const unsigned *)src)[x];
-				px[2] = (unsigned char)(v >> 16);
-				px[1] = (unsigned char)(v >> 8);
-				px[0] = (unsigned char)v;
+			switch (turns & 3) {
+			case 1:  frame_px(fw - 1 - y, x, px);          break;
+			case 2:  frame_px(fw - 1 - x, fh - 1 - y, px); break;
+			case 3:  frame_px(y, fh - 1 - x, px);          break;
+			default: frame_px(x, y, px);                   break;
 			}
 			fwrite(px, 1, 3, f);
 		}

@@ -95,7 +95,6 @@ static int  g_panel_w, g_panel_h;
 static int  g_surface_w, g_surface_h;
 static bool g_turned;
 static bool g_capture_panel;   /* a capture laid out as the panel is, overlay and all */
-static bool g_capturing;       /* drawing into capture_front's target, not an output */
 static volatile unsigned g_game_turns;   /* the core's own quarter turns, SET_ROTATION */
 
 bool diatom_port_set_rotation(unsigned quarter_turns)
@@ -1146,7 +1145,7 @@ static void draw_scene(const mailbox_frame *f, bool overlay_live, bool osd_live,
 	bool panel = turned || g_capture_panel;
 	/* HDMI with an overlay: the picture is the whole 16:9 output, not its 4:3 frame,
 	 * and the game goes in the overlay's window. Not in a capture, which is 4:3. */
-	bool hdmi_bezel = !panel && g_on_hdmi && !g_capturing;
+	bool hdmi_bezel = !panel && g_on_hdmi;
 	float pic_x = g_pic_x, pic_y = g_pic_y, pic_w = g_pic_w, pic_h = g_pic_h;
 	float rx, ry, rw, rh;
 	unsigned game_turns = g_game_turns;
@@ -1566,11 +1565,20 @@ static bool capture_front(int front, const char *path)
 	GLuint fbo, rb;
 	uint8_t *rgba, *flipped;
 	SDL_Surface *s, *rgb;
-	size_t row = (size_t)g_surface_w * 4;
+	/* On HDMI with an overlay the screen is the output's shape, 16:9, at the
+	 * surface's height: TortOS draws its 4:3 middle and the sides around it */
+	int cw = g_surface_w;
+	size_t row;
 	bool ok = false;
 	int y;
 
 	if (front < 0) return false;
+	if (g_on_hdmi && g_panel_h > 0) {
+		bezel_refresh();
+		if (g_bezel_tex && g_bezel_rw > 0)
+			cw = (g_surface_h * g_panel_w + g_panel_h / 2) / g_panel_h;
+	}
+	row = (size_t)cw * 4;
 	rgba = malloc(row * (size_t)g_surface_h);
 	flipped = malloc(row * (size_t)g_surface_h);
 	if (!rgba || !flipped) { free(rgba); free(flipped); return false; }
@@ -1578,19 +1586,17 @@ static bool capture_front(int front, const char *path)
 	glGenFramebuffers(1, &fbo);
 	glGenRenderbuffers(1, &rb);
 	glBindRenderbuffer(GL_RENDERBUFFER, rb);
-	glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, g_surface_w, g_surface_h);
+	glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, cw, g_surface_h);
 	glBindFramebuffer(GL_FRAMEBUFFER, fbo);
 	glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rb);
-	glViewport(0, 0, g_surface_w, g_surface_h);
-	target_set(g_surface_w, g_surface_h);
+	glViewport(0, 0, cw, g_surface_h);
+	target_set(cw, g_surface_h);
 
 	upload_frame(&g_frames[front]);
 	g_capture_panel = !g_on_hdmi;
-	g_capturing = true;
 	draw_scene(&g_frames[front], false, false, 0, 0, 0, false, false);
-	g_capturing = false;
 	g_capture_panel = false;
-	glReadPixels(0, 0, g_surface_w, g_surface_h, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+	glReadPixels(0, 0, cw, g_surface_h, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
 
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
 	glViewport(0, 0, g_panel_w, g_panel_h);
@@ -1602,7 +1608,7 @@ static bool capture_front(int front, const char *path)
 	for (y = 0; y < g_surface_h; y++)
 		memcpy(flipped + (size_t)y * row, rgba + (size_t)(g_surface_h - 1 - y) * row, row);
 
-	s = SDL_CreateRGBSurfaceWithFormatFrom(flipped, g_surface_w, g_surface_h, 32,
+	s = SDL_CreateRGBSurfaceWithFormatFrom(flipped, cw, g_surface_h, 32,
 	                                       (int)row, SDL_PIXELFORMAT_ABGR8888);
 	if (s) {
 		/* Plain 24-bit, as on the Brick: readers refuse 32-bit BMP headers. */
