@@ -15,7 +15,7 @@ The RG ARC-S draws nearest and `smooth` (bilinear), and any single-pass RetroArc
 GLSL shader from the card's looks folder, chosen by SETDISPLAY's `filter` field as
 `file:<name>` (`port/arcs.c`). No shader is compiled in. The shared code gains the
 enum value (`include/diatom_port.h`) and its name and parser case (`src/main.c`), plus
-the weak hooks `diatom_port_look_file` and `diatom_port_look_step`. Other ports draw a
+the weak hook `diatom_port_look_file`. Other ports draw a
 file as nearest.
 
 For the benchmarks, in `src/audio.c`, `src/diatom.h` and `src/main.c`: `diatom_audio_drift_stats`, rate control's mean over a session, printed after its last-sync figure, and a weak `diatom_port_session_summary` (`include/diatom_port.h`), through which `port/arcs.c` logs how frames met the screen.
@@ -23,8 +23,6 @@ For the benchmarks, in `src/audio.c`, `src/diatom.h` and `src/main.c`: `diatom_a
 Overlays, panel only: a PNG with alpha drawn over the game (`port/arcs.c`, decoded by
 `vendor/stb/stb_image.h`).
 
-For testing only, and to be removed: a file `.hotkey` in that folder gives R2 and L2 to
-stepping through the shaders in a game (`diatom_port_look_step`).
 
 ## Zips
 

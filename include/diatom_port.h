@@ -110,9 +110,6 @@ void diatom_port_present(const void *src, int w, int h, size_t pitch,
 /* The shader file DIATOM_FILTER_FILE draws with, for trying shaders on the RG
  * ARC-S. Optional: a weak default ignores it, and the frame draws as nearest. */
 void diatom_port_look_file(const char *name);
-/* A Look chosen on the device's own keys since the last ask, or NULL. Weak: a
- * port without such keys has nothing to say. */
-const char *diatom_port_look_step(void);
 /* Optional, at a game's end: anything the port measured, for the log. */
 void diatom_port_session_summary(void);
 

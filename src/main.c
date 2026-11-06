@@ -487,10 +487,6 @@ __attribute__((weak)) void diatom_port_look_file(const char *name)
 
 __attribute__((weak)) void diatom_port_session_summary(void) {}
 
-__attribute__((weak)) const char *diatom_port_look_step(void)
-{
-	return NULL;
-}
 
 static const char *filter_name(diatom_filter f)
 {
@@ -1648,15 +1644,6 @@ static int run_session_inner(const diatom_session *sn)
 		diatom_levels_frame();
 		levels_tick();
 		audio_tick();
-
-		{
-			const char *look = diatom_port_look_step();
-
-			if (look) {
-				diatom_port_look_file(look);
-				apply_display(g_mode, DIATOM_FILTER_FILE);
-			}
-		}
 
 		buttons = diatom_port_input_state();
 		idle_note_input(buttons != 0);

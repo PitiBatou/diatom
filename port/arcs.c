@@ -988,67 +988,6 @@ static void look_refresh(void)
 	free(mask);
 }
 
-/* Trying Looks side by side: with a file .hotkey in the folder, R2 and L2 step
- * through its shaders in a game, and neither reaches the core. Without it they
- * are the game's as ever. The launcher learns the choice from /tmp/arcs-look
- * when its menu opens, so its Look row names what is on screen. */
-static int  g_look_step;
-
-/* Asked at each press and release, never once at start: the folder can be filled
- * while a game runs, and a resident Diatom lives across every game. */
-static bool look_keys_on(void)
-{
-	static int last_errno = -1;
-
-	if (access(LOOKS_DIR "/.hotkey", F_OK) == 0) return true;
-	if (errno != last_errno) {
-		last_errno = errno;
-		port_logf(DIATOM_LOG_INFO, "arcs: look keys off: %s", strerror(errno));
-	}
-	return false;
-}
-
-static int look_name_cmp(const void *a, const void *b)
-{
-	return strcmp((const char *)a, (const char *)b);
-}
-
-const char *diatom_port_look_step(void)
-{
-	static char names[64][LOOK_NAME_MAX];
-	char want[LOOK_NAME_MAX];
-	DIR *dir;
-	struct dirent *e;
-	FILE *out;
-	int n = 0, i, at = -1, d = g_look_step;
-
-	if (!d) return NULL;
-	g_look_step = 0;
-	if (!(dir = opendir(LOOKS_DIR))) return NULL;
-	while ((e = readdir(dir)) && n < 64) {
-		size_t len = strlen(e->d_name);
-
-		if (len < 6 || len - 5 >= LOOK_NAME_MAX || strcmp(e->d_name + len - 5, ".glsl")) continue;
-		snprintf(names[n++], LOOK_NAME_MAX, "%.*s", (int)(len - 5), e->d_name);
-	}
-	closedir(dir);
-	if (!n) return NULL;
-	qsort(names, (size_t)n, sizeof names[0], look_name_cmp);
-
-	pthread_mutex_lock(&g_mx);
-	memcpy(want, g_look_want, sizeof want);
-	pthread_mutex_unlock(&g_mx);
-	for (i = 0; i < n; i++)
-		if (!strcmp(names[i], want)) at = i;
-	at = at < 0 ? (d > 0 ? 0 : n - 1) : ((at + d) % n + n) % n;
-
-	if ((out = fopen("/tmp/arcs-look", "w"))) {
-		fprintf(out, "file:%s\n", names[at]);
-		fclose(out);
-	}
-	return names[at];
-}
-
 /* An overlay in the RetroArch sense, a bezel or LCD grid over the game, panel only:
  * a PNG with alpha, drawn pixel for pixel from the top-left, as its grid is made
  * for exact pixels, between the game and the notices. Named bezel here as OVERLAY
@@ -2063,8 +2002,6 @@ static void pad_resync(void)
 	for (i = 0; i < sizeof keymap / sizeof keymap[0]; i++)
 		if (BIT_IS_SET(keys, keymap[i].code))
 			g_buttons |= DIATOM_BIT(keymap[i].btn);
-	if ((g_buttons & (DIATOM_BIT(DIATOM_BTN_L2) | DIATOM_BIT(DIATOM_BTN_R2))) && look_keys_on())
-		g_buttons &= ~(DIATOM_BIT(DIATOM_BTN_L2) | DIATOM_BIT(DIATOM_BTN_R2));
 }
 
 /* Normally found already, by jack_open's scan, which runs first. */
@@ -2109,11 +2046,6 @@ void diatom_port_input_poll(void)
 			if (ev[i].type != EV_KEY || ev[i].value == 2) continue;
 			if (g_input_debug)
 				port_logf(DIATOM_LOG_DEBUG, "key %d -> %d", ev[i].code, ev[i].value);
-			if ((ev[i].code == BTN_TL2 || ev[i].code == BTN_TR2) && look_keys_on()) {
-				if (ev[i].value) g_look_step += ev[i].code == BTN_TR2 ? 1 : -1;
-				port_logf(DIATOM_LOG_INFO, "arcs: look key %d %d", ev[i].code, ev[i].value);
-				continue;
-			}
 			for (k = 0; k < sizeof keymap / sizeof keymap[0]; k++) {
 				if (keymap[k].code != ev[i].code) continue;
 				if (ev[i].value) g_buttons |=  DIATOM_BIT(keymap[k].btn);
