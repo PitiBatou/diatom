@@ -57,7 +57,7 @@ void diatom_rewind_released(void);
 /* At the game's end: the summary line, and the memory freed. */
 void diatom_rewind_stop(void);
 
-/* The codec, for the benchmark (plastron scripts/bench/rewindbench.c):
+/* The codec, for the benchmark (the workspace's workbench/bench/rewindbench.c):
  * `out` takes the change from `prev` to `next`, n bytes each, and needs
  * n + n / 64 + 16 bytes; returns its length. Applying it to `prev` gives
  * `next`, and applying it to `next` gives `prev`. */

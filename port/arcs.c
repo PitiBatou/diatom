@@ -894,7 +894,7 @@ static GLuint look_program(diatom_filter filter)
 
 /* A shader from a file, for trying shaders: LOOKS_DIR/<name>.glsl, a single-pass
  * RetroArch GLSL shader (VERTEX and FRAGMENT in one file), after a first line
- * "//look linear|nearest [mask]" (plastron's scripts/arcs-looks.py makes these),
+ * "//look linear|nearest [mask]" (the workspace's workbench/looks/arcs-looks.py makes these),
  * with <name>.mask its MASK texture. GLES 3 first, then GLES 2, as older ones
  * are written for it. gl_FragCoord is turned to landscape for them, as a mask
  * or a scanline by it would otherwise run the wrong way on the panel. */
