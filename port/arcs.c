@@ -60,6 +60,7 @@
 #include "ladder.h"
 #include "port_clock.h"
 #include "port_cpufreq.h"
+#include "arcs_pads.h"      /* RikuGame: external controllers */
 
 #define AUDIO_RATE 48000
 /* Capacity in FRAMES, the Brick's figure: 4096 at 48 kHz is about 85 ms, with
@@ -271,6 +272,8 @@ static int      g_pad_fd = -1;      /* the gamepad: "rg_arc_joypad" */
 static int      g_keys_fd = -1;     /* the volume keys: "gpio-keys-vol" */
 static int      g_jack_fd = -1;     /* the codec's jack switch */
 static uint32_t g_buttons;
+static uint32_t g_ext;              /* RikuGame: external pads' buttons (arcs_pads.h) */
+static bool     g_ext_on;           /* their look begun, at the first game */
 static bool     g_input_debug;
 
 /* Kernel code -> Diatom button.
@@ -2195,12 +2198,35 @@ void diatom_port_input_poll(void)
 				port_logf(DIATOM_LOG_DEBUG, "level key %d", ev[i].code);
 			g_level_key[key].down    = true;
 			g_level_key[key].pressed = true;
-			g_level_key[key].bright  = (g_buttons & DIATOM_BIT(DIATOM_BTN_MENU)) != 0;
+			g_level_key[key].bright  = ((g_buttons | g_ext) & DIATOM_BIT(DIATOM_BTN_MENU)) != 0;
 		}
+	}
+
+	/* RikuGame: external pads, as player 1 beside the built-in controls
+	 * (arcs_pads.h). Begun at the first game, not at diatom's start: SDL's
+	 * look at every input node costs a close each, 10 to 50 ms while the
+	 * boot is busy (input_scan). Their own bits, so the built-in pad's
+	 * resync never clears what a pad holds. */
+	if (!g_ext_on) {
+		g_ext_on = true;
+		pads_init(NULL);
+	}
+	{
+		struct input_event pe[P_N];
+		int np = pads_poll(pe, P_N), j;
+
+		for (j = 0; j < np; j++)
+			for (k = 0; k < sizeof keymap / sizeof keymap[0]; k++) {
+				if (keymap[k].code != pe[j].code) continue;
+				if (pe[j].value) g_ext |=  DIATOM_BIT(keymap[k].btn);
+				else             g_ext &= ~DIATOM_BIT(keymap[k].btn);
+			}
 	}
 }
 
-uint32_t diatom_port_input_state(void) { return g_buttons; }
+uint32_t diatom_port_input_state(void) { return g_buttons | g_ext; }
+/* RikuGame: the external pads' bits, which skip the launcher's map (env.c) */
+uint32_t diatom_port_input_state_ext(void) { return g_ext; }
 
 void diatom_port_input_reset(void)
 {
@@ -2210,6 +2236,10 @@ void diatom_port_input_reset(void)
 	while (g_keys_fd >= 0 && read(g_keys_fd, ev, sizeof ev) > 0) { }
 	memset(g_level_key, 0, sizeof g_level_key);
 	pad_resync();
+	/* RikuGame: an external pad's held buttons count once pressed again,
+	 * so the press that started the game doesn't reach it */
+	pads_flush();
+	g_ext = 0;
 }
 
 /* ---------- levels: the hardware under them --------------------------------- */

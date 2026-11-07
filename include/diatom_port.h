@@ -268,6 +268,13 @@ void diatom_port_audio_get(char *out, size_t cap);
 void     diatom_port_input_poll(void);
 uint32_t diatom_port_input_state(void);
 
+/* RikuGame: which of those bits come from an external controller, a
+ * four-button pad (the RG ARC-S's USB and Bluetooth pads, port/arcs_pads.h).
+ * The launcher's button map is laid out for the device's own buttons; these
+ * bits skip it and reach the core as they are (the identity map), as a
+ * four-button pad's do on the Brick. Weak: 0, none, on upstream's ports. */
+uint32_t diatom_port_input_state_ext(void);
+
 /* Called when a pause ends, before the next poll. While paused nothing polls,
  * and the launcher's menu was time somebody spent pressing buttons: a port
  * whose input queues (evdev, SDL's event queue) would read it all back on the

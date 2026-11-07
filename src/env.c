@@ -649,16 +649,28 @@ void diatom_input_emit_labels(void)
 			                  button_names[b], g_label[b]);
 }
 
+/* RikuGame: none, on a port without external pads (include/diatom_port.h) */
+__attribute__((weak)) uint32_t diatom_port_input_state_ext(void) { return 0; }
+
 static int16_t cb_input_state(unsigned port, unsigned device,
                               unsigned index, unsigned id)
 {
-	uint32_t state;
+	uint32_t state, ext;
 	int b;
 
 	(void)index;
 	if (port != 0 || device != RETRO_DEVICE_JOYPAD) return 0;
 
 	state = diatom_port_input_state() & ~g_suppress;
+	/* RikuGame: an external pad's buttons by the identity map, not the
+	 * device's (include/diatom_port.h); the rest goes on as upstream */
+	ext = diatom_port_input_state_ext() & ~g_suppress;
+	if (ext) {
+		ensure_identity();
+		for (b = 0; b < DIATOM_BTN_COUNT; b++)
+			if (identity_map[b] == (int)id && (ext & DIATOM_BIT(b))) return 1;
+		state &= ~ext;
+	}
 
 	/* OR, not first-match. Under an identity map no two canonical buttons
 	 * share a target so returning the first was always correct; remapping

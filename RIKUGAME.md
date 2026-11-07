@@ -84,6 +84,26 @@ with MENU, as R1), each turning the other off, `rewind_emit` (and again on resum
 menu), the summary line at the game's end ("diatom: rewind ..."). `make check-rewind`
 round-trips the codec.
 
+## External controllers
+
+USB pads on the RG ARC-S's OTG port and Bluetooth pads play as player 1
+beside the built-in controls (2026-11-07). `port/arcs_pads.h`, the same file
+as TortOS's `src/device/arcs_pads.h`, reads them through SDL's game
+controller layer (layouts: SDL's own, automatic ones for pads the kernel
+names, and the community list `SDL_GAMECONTROLLERCONFIG_FILE` names, with
+RikuGame's corrections beside it) and turns each into the built-in pad's
+key codes by position. Begun at the first game, not at diatom's start.
+
+A pad is a four-button pad, and the launcher's per-system maps are laid out
+for the ARC's six buttons, so its buttons skip the map and reach the core by
+the identity map: East A, South B, North X, West Y. MENU and its chords see
+both.
+
+Hooks: `diatom_port_input_state_ext()` (`include/diatom_port.h`, weak and 0
+in `src/env.c` for upstream's ports), and in `cb_input_state` (`src/env.c`)
+those bits answered by the identity map before the rest goes through the
+launcher's.
+
 ## About this project
 
 RikuGame was built with AI assistance throughout: the code, kernel and build
