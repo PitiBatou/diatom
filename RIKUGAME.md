@@ -66,6 +66,24 @@ frame, SNES hi-res, PlayStation interlaced. TortOS draws every picture at its ow
 these showed squashed. Closer frames are written as upstream does. Generic, not ARC-S
 specific: worth reporting to Eric (SNES hi-res games show it on his devices too).
 
+## Rewind
+
+`src/rewind.c` (ours), fast forward's mirror (Bap, 2026-11-07): **MENU+L1** steps it 1x, 2x,
+3x, 4x and off, as MENU+R1 steps fast forward, and while it is on the game runs backwards,
+muted; turning one on turns the other off, and at the oldest state rewind turns itself off
+and the game plays on. Off at each game's start, as fast forward is reset. Every frame the
+core's state is saved into a 32 MB ring, keeping only the change from the last one (the two
+XORed, zero runs coded); each frame of rewind drops as many as its speed and loads the
+newest left. Off when a state is over 2 MB (the PlayStation's 4.3 MB). Settings from the
+environment (`src/rewind.h`). `REWIND x=N` (0 off) goes to the launcher on every change, as
+`SPEED x=N` does, for TortOS's notice.
+
+Hooks in `src/main.c`, marked `RikuGame:`: start after the warmup, a capture after each core
+frame, the rewind turn in the frame loop, MENU+L1 beside MENU+R1 (L1 hidden from the core
+with MENU, as R1), each turning the other off, `rewind_emit` (and again on resuming from the
+menu), the summary line at the game's end ("diatom: rewind ..."). `make check-rewind`
+round-trips the codec.
+
 ## About this project
 
 RikuGame was built with AI assistance throughout: the code, kernel and build

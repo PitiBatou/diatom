@@ -23,6 +23,7 @@
 #include "cheevos.h"
 #include "diatom.h"
 #include "levels.h"
+#include "rewind.h"   /* RikuGame: rewind */
 
 /* --- the frame the core last handed us ----------------------------------- */
 static void       *g_frame;
@@ -708,6 +709,13 @@ static void speed_emit(void)
 	if (diatom_proto_connected()) diatom_proto_send("SPEED\tx=%d", g_speed);
 }
 
+/* RikuGame: rewind's speed, for the launcher's notice (src/rewind.h) */
+static void rewind_emit(void)
+{
+	if (diatom_proto_connected())
+		diatom_proto_send("REWIND\tx=%d", diatom_rewind_speed());
+}
+
 static bool take_pause_request(void)
 {
 	bool v = g_pause_requested;
@@ -1203,6 +1211,7 @@ static int run_session_inner(const diatom_session *sn)
 	uint32_t buttons = 0, prev_buttons = 0, held_at_entry = 0;
 	uint32_t chord_hold = 0;    /* R1, while it belongs to MENU+R1 */
 	bool     menu_armed = false, menu_chorded = false;
+	bool     rw_was = false;    /* RikuGame: rewinding on the last turn */
 	long     fast_frames = 0, fast_turns = 0, fast_unshown = 0;
 	/* What a core frame costs, run to be shown and run to be skipped, kept
 	 * apart because skipping the drawing is the point (see the batch below).
@@ -1478,6 +1487,9 @@ static int run_session_inner(const diatom_session *sn)
 		       (diatom_port_now_us() - w0) / 1000.0);
 	}
 
+	/* RikuGame: rewind's ring, for this game (src/rewind.h) */
+	diatom_rewind_start(g_core);
+
 	t_start = diatom_port_now_us();
 	next_us = (double)t_start;
 	step_t0 = t_start;
@@ -1494,7 +1506,9 @@ static int run_session_inner(const diatom_session *sn)
 		 * worth - or until the next one would not fit in the two periods less
 		 * what presenting costs, whichever comes first. The present cost is the
 		 * running average, so a cheaper display mode buys speed by itself. */
-		const bool fast = g_speed > 1;
+		/* RikuGame: rewind on steps back instead (src/rewind.h) */
+		const bool rw = diatom_rewind_on() && diatom_rewind_speed() > 0;
+		const bool fast = g_speed > 1 && !rw;
 		const int periods = fast ? 2 : 1;
 		/* Fast, at the top clock; see diatom_port_fast_clock. */
 		diatom_port_fast_clock(fast);
@@ -1506,7 +1520,9 @@ static int run_session_inner(const diatom_session *sn)
 		int ran = 0;
 
 		g_frame_fresh = false;
-		g_audio_fast = fast;
+		g_audio_fast = fast || rw;   /* RikuGame: rewind is silent */
+		if (!rw && rw_was) diatom_rewind_released();
+		rw_was = rw;
 		/* Only the last frame of a turn is drawn on the panel, so fast, a core
 		 * with a frameskip runs the frames before it unshown and skips their
 		 * drawing (env.c, diatom_env_frame_shown). A frame runs unshown while
@@ -1524,6 +1540,18 @@ static int run_session_inner(const diatom_session *sn)
 		 * before, measured 2026-10-27. Each cost is now the whole step's, on
 		 * the wall clock, as the old rule's always was. */
 		const bool skips = fast && diatom_env_frame_skippable();
+		/* RikuGame: a turn of rewind is one step back and one frame shown */
+		if (rw) {
+			/* At the oldest it turns itself off, and the game plays on */
+			if (!diatom_rewind_step()) {
+				diatom_rewind_off();
+				rewind_emit();
+			}
+			diatom_env_frame_shown(true);
+			g_core->run();
+			frames++;
+			ran++;
+		} else
 		for (;;) {
 			bool     shown = true;
 			uint64_t s0 = diatom_port_now_us();
@@ -1545,6 +1573,7 @@ static int run_session_inner(const diatom_session *sn)
 			 * here, and not over a socket at 10Hz. Every frame the game runs,
 			 * fast or not. */
 			diatom_cheevos_frame();
+			diatom_rewind_frame();   /* RikuGame: rewind's capture */
 
 			/* A running average, an eighth new, of each kind. The first one
 			 * measured seeds both, so the first fast turn has a figure. */
@@ -1568,7 +1597,7 @@ static int run_session_inner(const diatom_session *sn)
 		step_frames += ran;
 		step_periods += periods;
 
-		if (fast) {
+		if (fast || rw) {   /* RikuGame: rewind too */
 			/* Silence for the time this turn stands for, so the queue holds
 			 * its target and the rate control never sees fast forward. At the
 			 * rate the resampler is using, which is not always the announced
@@ -1578,8 +1607,10 @@ static int run_session_inner(const diatom_session *sn)
 
 			if (n > 4096) n = 4096;
 			diatom_audio_push(quiet, n);
-			fast_frames += ran;
-			fast_turns++;
+			if (fast) {
+				fast_frames += ran;
+				fast_turns++;
+			}
 		}
 
 		/* The rect was locked at load and never moved. That is right when the
@@ -1711,7 +1742,10 @@ static int run_session_inner(const diatom_session *sn)
 		/* R1 belongs to MENU+R1 from the moment MENU is down - not from when
 		 * R1 is, so the frame R1 goes down cannot leak into the game - and
 		 * stays hidden after MENU is let go, until R1 is too. */
-		if (buttons & DIATOM_BIT(DIATOM_BTN_MENU)) chord_hold = DIATOM_BIT(DIATOM_BTN_R1);
+		if (buttons & DIATOM_BIT(DIATOM_BTN_MENU))
+			chord_hold = DIATOM_BIT(DIATOM_BTN_R1) |
+			             /* RikuGame: MENU+L1, rewind's speed */
+			             (diatom_rewind_on() ? DIATOM_BIT(DIATOM_BTN_L1) : 0u);
 		else                                       chord_hold &= buttons;
 
 		/* The single writer. Every reason to hide a button from the core is
@@ -1741,12 +1775,36 @@ static int run_session_inner(const diatom_session *sn)
 				            diatom_audio_dropped() - step_drop0);
 				g_speed = g_speed % SPEED_MAX + 1;
 				menu_chorded = true;
+				/* RikuGame: fast forward on turns rewind off */
+				if (g_speed > 1 && diatom_rewind_speed()) {
+					diatom_rewind_off();
+					rewind_emit();
+				}
 				printf("diatom: speed %dx\n", g_speed);
 				fflush(stdout);
 				speed_emit();
 				step_frames = step_periods = 0;
 				step_t0 = diatom_port_now_us();
 				step_drop0 = diatom_audio_dropped();
+			}
+			/* RikuGame: MENU+L1 steps rewind, 1x to 4x and off, as MENU+R1
+			 * fast forward; rewind on turns fast forward off */
+			if (diatom_rewind_on() && (buttons & DIATOM_BIT(DIATOM_BTN_MENU)) &&
+			    (pressed & DIATOM_BIT(DIATOM_BTN_L1))) {
+				menu_chorded = true;
+				printf("diatom: rewind %dx\n", diatom_rewind_speed_step());
+				fflush(stdout);
+				if (diatom_rewind_speed() && g_speed > 1) {
+					step_report(g_speed, step_frames, step_periods,
+					            diatom_port_now_us() - step_t0,
+					            diatom_audio_dropped() - step_drop0);
+					g_speed = 1;
+					speed_emit();
+					step_frames = step_periods = 0;
+					step_t0 = diatom_port_now_us();
+					step_drop0 = diatom_audio_dropped();
+				}
+				rewind_emit();
 			}
 		}
 
@@ -1807,6 +1865,7 @@ static int run_session_inner(const diatom_session *sn)
 					/* Resuming fast is the one moment the speed could surprise,
 					 * so it is said again. At 1x there is nothing to say. */
 					if (g_speed > 1) speed_emit();
+					if (diatom_rewind_speed()) rewind_emit();   /* RikuGame */
 
 					/* prev_buttons covers everything edge-triggered, which is
 					 * every consumer except the one that matters: the core reads
@@ -1885,6 +1944,8 @@ static int run_session_inner(const diatom_session *sn)
 	 * launcher redraws. */
 	if (sn->preview && write_preview(sn->preview))
 		diatom_proto_send("PREVIEW\tpath=%s", sn->preview);
+
+	diatom_rewind_stop();   /* RikuGame: its summary line, its memory freed */
 
 	if (fast_frames)
 		step_report(g_speed, step_frames, step_periods,
