@@ -58,6 +58,14 @@ game by its turned shape.
 `diatom_port_core_named`; `port/arcs.c` writes them to `/tmp/arcs-core` for TortOS's in-game
 Info.
 
+## Save pictures at the shape the game is shown
+
+`src/main.c`'s `write_preview` (marked `RikuGame:`) writes the picture at the core's
+reported aspect when the frame is more than 1.5 times off it: an NTSC filter's 602-wide
+frame, SNES hi-res, PlayStation interlaced. TortOS draws every picture at its own shape, so
+these showed squashed. Closer frames are written as upstream does. Generic, not ARC-S
+specific: worth reporting to Eric (SNES hi-res games show it on his devices too).
+
 ## About this project
 
 RikuGame was built with AI assistance throughout: the code, kernel and build

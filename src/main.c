@@ -151,6 +151,8 @@ static void frame_px(int x, int y, unsigned char px[3])
 	}
 }
 
+static double g_base_aspect;   /* RikuGame: defined below, read here */
+
 static bool write_preview(const char *path)
 {
 	FILE *f;
@@ -159,7 +161,18 @@ static bool write_preview(const char *path)
 	 * turn counter-clockwise for each */
 	unsigned turns = diatom_env_rotation();
 	int fw = g_frame_w, fh = g_frame_h, y, x;
-	int w = (turns & 1) ? fh : fw, h = (turns & 1) ? fw : fh;
+	/* RikuGame: a frame far from the shape it is shown at - an NTSC filter's
+	 * 602-wide frame, a hi-res or interlaced mode - is written at that shape,
+	 * or every card shows it squashed. Within 1.5x it stays the core's own
+	 * frame, as upstream writes it. sw x sh is the picture before turning. */
+	int sw = fw, sh = fh;
+	if (g_base_aspect > 0 && fw > 0 && fh > 0) {
+		double fa = (double)fw / fh;
+
+		if (fa > g_base_aspect * 1.5)      sw = (int)(fh * g_base_aspect + 0.5);
+		else if (fa < g_base_aspect / 1.5) sh = (int)(fw / g_base_aspect + 0.5);
+	}
+	int w = (turns & 1) ? sh : sw, h = (turns & 1) ? sw : sh;
 	size_t row = (size_t)w * 3, pad = (4 - (row & 3)) & 3;
 	unsigned int size = 54 + (unsigned int)((row + pad) * (size_t)h);
 
@@ -184,12 +197,14 @@ static bool write_preview(const char *path)
 		unsigned char px[3] = { 0, 0, 0 };
 
 		for (x = 0; x < w; x++) {
+#define PX(X, Y) frame_px((X) * fw / sw, (Y) * fh / sh, px)
 			switch (turns & 3) {
-			case 1:  frame_px(fw - 1 - y, x, px);          break;
-			case 2:  frame_px(fw - 1 - x, fh - 1 - y, px); break;
-			case 3:  frame_px(y, fh - 1 - x, px);          break;
-			default: frame_px(x, y, px);                   break;
+			case 1:  PX(sw - 1 - y, x);          break;
+			case 2:  PX(sw - 1 - x, sh - 1 - y); break;
+			case 3:  PX(y, sh - 1 - x);          break;
+			default: PX(x, y);                   break;
 			}
+#undef PX
 			fwrite(px, 1, 3, f);
 		}
 		if (pad) { unsigned char z[3] = {0,0,0}; fwrite(z, 1, pad, f); }
