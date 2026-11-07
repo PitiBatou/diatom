@@ -229,10 +229,16 @@ struct dm_ctl_elem_value {
 #define HP_ATT_TOP      11
 #define HP_ATT_BOTTOM   188
 
-/* No USB DAC's volume yet (the Pixel 2 has one, "USB Playback Volume"): the
- * ARC-S's USB host port comes later.
- *
- * HDMI's volume is a software one, "HDMI Playback Volume" on the RK817's card,
+/* A USB-C DAC's volume (OTG host support, 2026-11-07): "USB Playback Volume"
+ * on the RK817's card, a software one in front of the DAC in plastron's ALSA
+ * config (its pcm.usb), as on the Pixel 2; the launcher adds it at start and
+ * turns the DAC's own to full (TortOS's src/device/arcs.c). The headphones'
+ * window, as the Pixel 2's. Change one, change the other. */
+#define USB_CTL         "USB Playback Volume"
+#define USB_ATT_TOP     11
+#define USB_ATT_BOTTOM  188
+
+/* HDMI's volume is a software one, "HDMI Playback Volume" on the RK817's card,
  * in front of the HDMI output in plastron's ALSA config (its pcm.hdmi); the
  * launcher adds it at start (TortOS's src/device/arcs.c, hdmi_volume_create).
  * The same 0-255 at 0.375 dB a step, and the same window: a starting guess,
@@ -376,25 +382,29 @@ static int jack_present(void)
 	return BIT_IS_SET(bits, SW_HEADPHONE_INSERT) ? 1 : 0;
 }
 
-/* ARC-S: the output whose level is in use: the headphones when a plug is in,
- * HDMI when the launcher sent this its "hdmi" device, else the speaker. */
-enum { OUT_SPK, OUT_HP, OUT_HDMI };
+/* ARC-S: the output whose level is in use: a DAC when the launcher sent this
+ * its "usb" device, the headphones when a plug is in, HDMI when it sent
+ * "hdmi", else the speaker. */
+enum { OUT_SPK, OUT_HP, OUT_HDMI, OUT_USB, OUT_N };
 
 static int out_now(void)
 {
-	return jack_present() ? OUT_HP : !strcmp(g_audio_dev, "hdmi") ? OUT_HDMI : OUT_SPK;
+	return !strcmp(g_audio_dev, "usb") ? OUT_USB : jack_present() ? OUT_HP
+	     : !strcmp(g_audio_dev, "hdmi") ? OUT_HDMI : OUT_SPK;
 }
 
 static int att_top(void)
 {
 	int o = out_now();
-	return o == OUT_HP ? HP_ATT_TOP : o == OUT_HDMI ? HDMI_ATT_TOP : SPK_ATT_TOP;
+	return o == OUT_HP ? HP_ATT_TOP : o == OUT_HDMI ? HDMI_ATT_TOP
+	     : o == OUT_USB ? USB_ATT_TOP : SPK_ATT_TOP;
 }
 
 static int att_bot(void)
 {
 	int o = out_now();
-	return o == OUT_HP ? HP_ATT_BOTTOM : o == OUT_HDMI ? HDMI_ATT_BOTTOM : SPK_ATT_BOTTOM;
+	return o == OUT_HP ? HP_ATT_BOTTOM : o == OUT_HDMI ? HDMI_ATT_BOTTOM
+	     : o == OUT_USB ? USB_ATT_BOTTOM : SPK_ATT_BOTTOM;
 }
 
 /* The window is attenuation from the register's top (port/ladder.h), and
@@ -435,10 +445,12 @@ static int ctl_io(const char *name, long *val, int write)
 	return 0;
 }
 
-/* The control of the output in use: HDMI's own, or the codec's */
+/* The control of the output in use: HDMI's own, the DAC's, or the codec's */
 static int gain_io(long *val, int write)
 {
-	return ctl_io(out_now() == OUT_HDMI ? HDMI_CTL : GAIN_CTL, val, write);
+	int o = out_now();
+
+	return ctl_io(o == OUT_HDMI ? HDMI_CTL : o == OUT_USB ? USB_CTL : GAIN_CTL, val, write);
 }
 
 static int g_out_was = -1;          /* the output at the last write; -1 = never */
@@ -459,33 +471,35 @@ static void gain_apply(void)
  * the Pixel 2; all three are in LEVELS_FILE, in RAM, which the launcher
  * writes before a game and whoever owns input keeps up to date with every
  * change (TortOS's src/device/arcs.c writes and reads the same file, the
- * same way: change one, change the other). One line, "spk=N hp=N hdmi=N",
+ * same way: change one, change the other). One line, "spk=N hp=N hdmi=N usb=N",
  * -1 for a level not known yet. */
 #define LEVELS_FILE "/tmp/arcs-levels"
 
 static bool g_level_moved;          /* the level changed under the host: see diatom_port_level_moved */
 
-/* The three levels, by output (OUT_SPK, OUT_HP, OUT_HDMI) */
-static void levels_file_get(int lv[3])
+/* The levels, by output (OUT_SPK, OUT_HP, OUT_HDMI, OUT_USB) */
+static void levels_file_get(int lv[OUT_N])
 {
 	FILE *f = fopen(LEVELS_FILE, "r");
 
-	lv[OUT_SPK] = lv[OUT_HP] = lv[OUT_HDMI] = -1;
+	lv[OUT_SPK] = lv[OUT_HP] = lv[OUT_HDMI] = lv[OUT_USB] = -1;
 	if (!f) return;
-	if (fscanf(f, "spk=%d hp=%d hdmi=%d", &lv[OUT_SPK], &lv[OUT_HP], &lv[OUT_HDMI]) < 2)
-		lv[OUT_SPK] = lv[OUT_HP] = lv[OUT_HDMI] = -1;
+	if (fscanf(f, "spk=%d hp=%d hdmi=%d usb=%d", &lv[OUT_SPK], &lv[OUT_HP],
+	           &lv[OUT_HDMI], &lv[OUT_USB]) < 2)
+		lv[OUT_SPK] = lv[OUT_HP] = lv[OUT_HDMI] = lv[OUT_USB] = -1;
 	fclose(f);
 }
 
 static void levels_file_put(int out, int level)
 {
-	int lv[3];
+	int lv[OUT_N];
 	FILE *f;
 
 	levels_file_get(lv);
 	lv[out] = level;
 	if (!(f = fopen(LEVELS_FILE, "w"))) return;
-	fprintf(f, "spk=%d hp=%d hdmi=%d\n", lv[OUT_SPK], lv[OUT_HP], lv[OUT_HDMI]);
+	fprintf(f, "spk=%d hp=%d hdmi=%d usb=%d\n", lv[OUT_SPK], lv[OUT_HP],
+	        lv[OUT_HDMI], lv[OUT_USB]);
 	fclose(f);
 }
 
@@ -495,7 +509,7 @@ static void levels_file_put(int out, int level)
  * input owns the level, as on the Brick. */
 static void gain_jack_poll(void)
 {
-	int now = out_now(), lv[3], back;
+	int now = out_now(), lv[OUT_N], back;
 
 	if (now == g_out_was || g_level < 0) return;
 	if (g_out_was >= 0) levels_file_put(g_out_was, g_level);
@@ -2047,6 +2061,15 @@ bool diatom_port_audio_set(const char *name, char *actual, size_t cap)
 		return true;
 	}
 	ok = audio_open(name);
+	/* RikuGame: a USB DAC refuses its first stream (dmix's "unable to start
+	 * PCM stream", Broken pipe) and takes the next, however long it has been
+	 * plugged in (KTMicro, 2026-11-07, measured with aplay: 0.4 s apart).
+	 * Once more, 300 ms on, rather than the speaker and TortOS's retry 5 s
+	 * later */
+	if (!ok && name && !strcmp(name, "usb")) {
+		SDL_Delay(300);
+		ok = audio_open(name);
+	}
 	if (!ok) {
 		port_logf(DIATOM_LOG_WARN, "audio: %s unavailable (%s); using the default",
 		          name && *name ? name : "the default device", SDL_GetError());

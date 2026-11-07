@@ -104,6 +104,15 @@ in `src/env.c` for upstream's ports), and in `cb_input_state` (`src/env.c`)
 those bits answered by the identity map before the rest goes through the
 launcher's.
 
+## USB DAC
+
+A USB-C DAC on the RG ARC-S's OTG port (2026-11-07) is a fourth output beside
+the speaker, the headphones and HDMI, when the launcher sends `usb`, with its
+own level ("usb=N" in /tmp/arcs-levels) and its own software volume, "USB
+Playback Volume" (plastron's asound.conf). A DAC refuses its first stream and
+takes the next, so opening `usb` is tried once more after 300 ms before the
+speaker. All in `port/arcs.c`; no hook in shared code.
+
 ## About this project
 
 RikuGame was built with AI assistance throughout: the code, kernel and build
