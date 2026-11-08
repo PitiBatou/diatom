@@ -35,7 +35,10 @@
 #ifndef ARCS_PADS_H
 #define ARCS_PADS_H
 
+#include <fcntl.h>
 #include <linux/input.h>
+#include <sys/ioctl.h>
+#include <unistd.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -145,6 +148,26 @@ static int pads_slot(SDL_JoystickID id)
 	return -1;
 }
 
+/* A pad's key: its GUID, the kernel's unique id for it where it has one (a
+ * Bluetooth pad's address, a USB serial number), a space, its name. Without
+ * the id two pads of a kind (two DualShock 4s) were one key, and shared a
+ * player. The id read from its evdev node (EVIOCGUNIQ), SDL's path to it. */
+static void pads_key(int index, const char *guid, const char *name, char *out)
+{
+	char uniq[48] = "";
+	const char *path = SDL_JoystickPathForIndex(index);
+	int fd, i;
+
+	if (path && (fd = open(path, O_RDONLY | O_CLOEXEC)) >= 0) {
+		if (ioctl(fd, EVIOCGUNIQ(sizeof uniq - 1), uniq) < 0) uniq[0] = '\0';
+		close(fd);
+	}
+	uniq[sizeof uniq - 1] = '\0';
+	for (i = 0; uniq[i]; i++)             /* the key's first space is the name's */
+		if (uniq[i] == ' ' || uniq[i] == '\t') uniq[i] = '_';
+	snprintf(out, PADS_KEY, "%s%s%s %s", guid, uniq[0] ? "/" : "", uniq, name ? name : "");
+}
+
 /* The player a pad claimed earlier this session, by its key, or -1 */
 static int pads_claimed(const char *key)
 {
@@ -194,6 +217,7 @@ static void pads_assign(FILE *f)
 
 		line[strcspn(line, "\n")] = '\0';
 		if (!tab || (p = atoi(line)) < 1 || p > PADS_PLAYERS || !tab[1]) continue;
+		if (pads_claimed(tab + 1) >= 0) continue;    /* one player a pad */
 		snprintf(g_pads.claim[p - 1], PADS_KEY, "%s", tab + 1);
 	}
 	/* Player 1 taken even when nobody joins it, so a pad pressed later is
@@ -211,6 +235,13 @@ static void pads_claim(int k)
 {
 	int p;
 
+	/* One player a pad: a pad found twice (a Bluetooth pad reconnecting can
+	 * be open twice for a moment, old and new) takes the one it has, never a
+	 * second (2026-11-08, a DualShock 4 on players 2 and 3) */
+	if ((p = pads_claimed(g_pads.key[k])) >= 0) {
+		g_pads.player[k] = p;
+		return;
+	}
 	for (p = 0; p < PADS_PLAYERS && g_pads.claim[p][0]; p++) { }
 	if (p == PADS_PLAYERS) return;
 	g_pads.player[k] = p;
@@ -261,6 +292,11 @@ static void pads_scan(void)
 
 		if (pads_slot(SDL_JoystickGetDeviceInstanceID(i)) >= 0) continue;
 		if (name && !strcmp(name, PADS_BUILTIN)) continue;
+		/* A pad's other halves, which SDL lists as pads of their own: a
+		 * DualShock 4's or DualSense's motion sensors and touchpad (two
+		 * entries for each DS4, 2026-11-08), no buttons, not a controller */
+		if (name && (strstr(name, "Motion Sensors") || strstr(name, "Touchpad")))
+			continue;
 		if (!SDL_IsGameController(i)) {
 			static SDL_JoystickID told = -1;
 
@@ -278,7 +314,7 @@ static void pads_scan(void)
 		g_pads.pad[k] = c;
 		g_pads.id[k] = SDL_JoystickGetDeviceInstanceID(i);
 		SDL_JoystickGetGUIDString(SDL_JoystickGetDeviceGUID(i), guid, sizeof guid);
-		snprintf(g_pads.key[k], PADS_KEY, "%s %s", guid, name ? name : "");
+		pads_key(i, guid, name, g_pads.key[k]);
 		g_pads.player[k] = pads_claimed(g_pads.key[k]);
 		{
 			/* Which layout SDL took: a wrong one shows here */

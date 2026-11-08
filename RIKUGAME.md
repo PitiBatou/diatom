@@ -118,6 +118,24 @@ written for the launcher to say whose (/tmp/arcs-pads-lost). The device's own
 input nodes are found by name, so a pad plugged in at boot can't take their
 place.
 
+## Multitaps
+
+A core's 4-player adapter that is a libretro port device, not a core option
+(Snes9x's multitap, 257 on port 1; Genesis Plus GX's Team Player, 1537 on port
+0, and EA 4-Way Play, 1025 on both), chosen in the launcher like any option
+(2026-11-08). TortOS sends it as a made-up option, `rikugame_port<N>=<device>`,
+which `diatom_options_set` hands to `src/rikugame_ports.c` before the core's
+options see it; at load, after ports 1 to 3 are made joypads, the devices
+asked for are set (`rg_ports_start`, src/main.c), and forgotten when the game
+ends (`rg_ports_stop`). Nestopia's, Beetle SuperGrafx's and PCSX ReARMed's are
+core options and need nothing here. Our own file behind two calls in
+src/main.c and one in src/options.c.
+
+The ARC-S port also skips a DualShock 4's or DualSense's motion sensors and
+touchpad, which SDL lists as pads of their own and which had claimed players
+(port/arcs_pads.h); a pad's key carries its Bluetooth address (EVIOCGUNIQ), so
+two of the same model are two players.
+
 ## USB DAC
 
 A USB-C DAC on the RG ARC-S's OTG port (2026-11-07) is a fourth output beside

@@ -23,6 +23,7 @@
 #include "cheevos.h"
 #include "diatom.h"
 #include "levels.h"
+#include "rikugame_ports.h"   /* RikuGame: multitaps */
 #include "rewind.h"   /* RikuGame: rewind */
 
 /* --- the frame the core last handed us ----------------------------------- */
@@ -1345,6 +1346,8 @@ static int run_session_inner(const diatom_session *sn)
 		for (p = 1; p <= 3; p++)
 			g_core->set_controller_port_device(p, RETRO_DEVICE_JOYPAD);
 	}
+	/* RikuGame: the launcher's multitaps, after the plain pads (src/rikugame_ports.h) */
+	rg_ports_start(g_core);
 
 	/* SRAM first: it is the game's own data and is not optional. A state, if
 	 * the launcher asked for one, is layered on top - and a state that fails
@@ -1954,6 +1957,7 @@ static int run_session_inner(const diatom_session *sn)
 		diatom_proto_send("PREVIEW\tpath=%s", sn->preview);
 
 	diatom_rewind_stop();   /* RikuGame: its summary line, its memory freed */
+	rg_ports_stop();        /* RikuGame: the next game starts with pads */
 
 	if (fast_frames)
 		step_report(g_speed, step_frames, step_periods,

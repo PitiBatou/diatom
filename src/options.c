@@ -23,6 +23,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "rikugame_ports.h"   /* RikuGame */
 #include "diatom.h"
 
 #define MAX_TABLES   8      /* matches the resident-core registry */
@@ -217,6 +218,8 @@ bool diatom_options_set(const char *key, const char *value)
 	diatom_option *o = find(key);
 
 	if (!key || !value) return false;
+	/* RikuGame: a port's controller, not the core's option (src/rikugame_ports.h) */
+	if (rg_ports_option(key, value)) return true;
 
 	/* Recorded as INTENT, always, whether or not the core has declared this key
 	 * yet. The table below is the core's current state; this list is what the
