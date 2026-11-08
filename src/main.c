@@ -1337,6 +1337,14 @@ static int run_session_inner(const diatom_session *sn)
 	 * which is still unused, and a launcher that knows to ask. Digital-only
 	 * input removes axes, not device types. */
 	g_core->set_controller_port_device(0, RETRO_DEVICE_JOYPAD);
+	/* RikuGame: a pad on ports 1 to 3 too, for players 2 to 4
+	 * (include/diatom_port.h, diatom_port_input_state_player) */
+	{
+		unsigned p;
+
+		for (p = 1; p <= 3; p++)
+			g_core->set_controller_port_device(p, RETRO_DEVICE_JOYPAD);
+	}
 
 	/* SRAM first: it is the game's own data and is not optional. A state, if
 	 * the launcher asked for one, is layered on top - and a state that fails

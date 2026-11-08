@@ -104,6 +104,20 @@ in `src/env.c` for upstream's ports), and in `cb_input_state` (`src/env.c`)
 those bits answered by the identity map before the rest goes through the
 launcher's.
 
+## Local multiplayer
+
+Players 2 to 4 for the core (2026-11-08): `set_controller_port_device(p,
+RETRO_DEVICE_JOYPAD)` for ports 1 to 3 (src/main.c), and `cb_input_state`
+answering them from `diatom_port_input_state_player()` (include/diatom_port.h,
+weak and 0 in src/env.c for upstream's ports) by the identity map, as player
+1's external pads. The ARC-S port claims players by press (port/arcs_pads.h,
+ARCS_PADS_CLAIM): the first external pad joins player 1, the next are 2 to 4,
+a pad that goes keeps its player; the launcher's Reassign arrives as a file
+(/tmp/arcs-pads-assign), and a player's pad going mid-game taps MENU and is
+written for the launcher to say whose (/tmp/arcs-pads-lost). The device's own
+input nodes are found by name, so a pad plugged in at boot can't take their
+place.
+
 ## USB DAC
 
 A USB-C DAC on the RG ARC-S's OTG port (2026-11-07) is a fourth output beside

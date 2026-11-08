@@ -275,6 +275,12 @@ uint32_t diatom_port_input_state(void);
  * four-button pad's do on the Brick. Weak: 0, none, on upstream's ports. */
 uint32_t diatom_port_input_state_ext(void);
 
+/* RikuGame: players 2 to 4 (player 1 to 3 here; player 0 is the two above), the
+ * buttons of the external pads that claimed each (port/arcs_pads.h: press to
+ * claim). Four-button pads, so by the identity map, as player 1's external bits.
+ * Weak: 0, nobody, on upstream's ports. */
+uint32_t diatom_port_input_state_player(int player);
+
 /* Called when a pause ends, before the next poll. While paused nothing polls,
  * and the launcher's menu was time somebody spent pressing buttons: a port
  * whose input queues (evdev, SDL's event queue) would read it all back on the

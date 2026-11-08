@@ -651,6 +651,8 @@ void diatom_input_emit_labels(void)
 
 /* RikuGame: none, on a port without external pads (include/diatom_port.h) */
 __attribute__((weak)) uint32_t diatom_port_input_state_ext(void) { return 0; }
+/* RikuGame: nobody on ports 1 to 3, on a port without them */
+__attribute__((weak)) uint32_t diatom_port_input_state_player(int player) { (void)player; return 0; }
 
 static int16_t cb_input_state(unsigned port, unsigned device,
                               unsigned index, unsigned id)
@@ -659,6 +661,17 @@ static int16_t cb_input_state(unsigned port, unsigned device,
 	int b;
 
 	(void)index;
+	/* RikuGame: players 2 to 4, by the identity map (include/diatom_port.h) */
+	if (port >= 1 && port <= 3 && device == RETRO_DEVICE_JOYPAD) {
+		uint32_t p = diatom_port_input_state_player((int)port);
+
+		if (!p) return 0;
+		ensure_identity();
+		for (b = 0; b < DIATOM_BTN_COUNT; b++)
+			if (identity_map[b] == (int)id && (p & DIATOM_BIT(b))
+			    && b != DIATOM_BTN_MENU) return 1;
+		return 0;
+	}
 	if (port != 0 || device != RETRO_DEVICE_JOYPAD) return 0;
 
 	state = diatom_port_input_state() & ~g_suppress;

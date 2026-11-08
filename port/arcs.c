@@ -60,6 +60,7 @@
 #include "ladder.h"
 #include "port_clock.h"
 #include "port_cpufreq.h"
+#define ARCS_PADS_CLAIM             /* this side feeds the game: players claimed */
 #include "arcs_pads.h"      /* RikuGame: external controllers */
 
 #define AUDIO_RATE 48000
@@ -342,6 +343,7 @@ static void port_logf(diatom_log_level lvl, const char *fmt, ...)
 static void input_scan(void)
 {
 	unsigned long keys[NLONGS(KEY_MAX)], sw[NLONGS(SW_MAX)];
+	char name[64];
 	char path[32];
 	int i, fd;
 
@@ -354,9 +356,17 @@ static void input_scan(void)
 		memset(sw, 0, sizeof sw);
 		ioctl(fd, EVIOCGBIT(EV_KEY, sizeof keys), keys);
 		ioctl(fd, EVIOCGBIT(EV_SW, sizeof sw), sw);
-		if      (g_pad_fd < 0  && BIT_IS_SET(keys, BTN_SOUTH))          g_pad_fd = fd;
-		else if (g_keys_fd < 0 && BIT_IS_SET(keys, KEY_VOLUMEUP))       g_keys_fd = fd;
-		else if (g_jack_fd < 0 && BIT_IS_SET(sw, SW_HEADPHONE_INSERT))  g_jack_fd = fd;
+		/* RikuGame: the device's own by name as well: an external pad has a
+		 * South button and its keyboard half volume keys, and one plugged in
+		 * at boot can come first (2026-11-08, a GameSir took their places) */
+		memset(name, 0, sizeof name);
+		ioctl(fd, EVIOCGNAME(sizeof name - 1), name);
+		if      (g_pad_fd < 0  && BIT_IS_SET(keys, BTN_SOUTH) &&
+		         !strcmp(name, "rg_arc_joypad"))                      g_pad_fd = fd;
+		else if (g_keys_fd < 0 && BIT_IS_SET(keys, KEY_VOLUMEUP) &&
+		         !strcmp(name, "gpio-keys-vol"))                      g_keys_fd = fd;
+		else if (g_jack_fd < 0 && BIT_IS_SET(sw, SW_HEADPHONE_INSERT) &&
+		         !strcmp(name, "rk817_ext Headphones"))  g_jack_fd = fd;
 		else kept = false;
 		if (!kept) close(fd);
 	}
@@ -2236,7 +2246,11 @@ void diatom_port_input_poll(void)
 	}
 	{
 		struct input_event pe[P_N];
+		/* MENU as held before this frame's events: a pad that goes while
+		 * holding it lets go of it, and that release opens the menu */
+		bool menu_held = (g_ext & DIATOM_BIT(DIATOM_BTN_MENU)) != 0;
 		int np = pads_poll(pe, P_N), j;
+		static int tap;          /* a MENU tap's frames to go */
 
 		for (j = 0; j < np; j++)
 			for (k = 0; k < sizeof keymap / sizeof keymap[0]; k++) {
@@ -2244,12 +2258,36 @@ void diatom_port_input_poll(void)
 				if (pe[j].value) g_ext |=  DIATOM_BIT(keymap[k].btn);
 				else             g_ext &= ~DIATOM_BIT(keymap[k].btn);
 			}
+		/* A player's pad went (Bluetooth asleep, a cable out): MENU, pressed
+		 * one frame and let go the next, as a tap opens the launcher's menu,
+		 * which says whose (arcs_pads.h, PADS_LOST) */
+		/* Not when MENU is held: letting go of it opens the menu already */
+		if (pads_take_lost() && !menu_held) tap = 2;
+		if (tap == 2)      g_ext |=  DIATOM_BIT(DIATOM_BTN_MENU);
+		else if (tap == 1) g_ext &= ~DIATOM_BIT(DIATOM_BTN_MENU);
+		if (tap) tap--;
 	}
 }
 
 uint32_t diatom_port_input_state(void) { return g_buttons | g_ext; }
 /* RikuGame: the external pads' bits, which skip the launcher's map (env.c) */
 uint32_t diatom_port_input_state_ext(void) { return g_ext; }
+
+/* RikuGame: players 2 to 4, the pads that claimed them (arcs_pads.h), as
+ * Diatom's buttons through the built-in pad's codes, as player 1's are */
+uint32_t diatom_port_input_state_player(int player)
+{
+	uint32_t pb = pads_player(player), out = 0;
+	size_t k;
+	int p;
+
+	for (p = 0; pb && p < P_N; p++) {
+		if (!(pb & (1u << p))) continue;
+		for (k = 0; k < sizeof keymap / sizeof keymap[0]; k++)
+			if (keymap[k].code == pads_code[p]) out |= DIATOM_BIT(keymap[k].btn);
+	}
+	return out;
+}
 
 void diatom_port_input_reset(void)
 {
