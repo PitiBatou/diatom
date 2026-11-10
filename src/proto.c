@@ -116,6 +116,14 @@ void diatom_proto_send(const char *fmt, ...)
 	n = vsnprintf(buf, sizeof buf - 2, fmt, ap);
 	va_end(ap);
 	if (n < 0) return;
+	/* RikuGame: vsnprintf returns the length it wanted, so a longer message
+	 * put the newline past the buffer. Refused whole: cut short, it would
+	 * still read as a valid line on the other end. */
+	if ((size_t)n >= sizeof buf - 2) {
+		log_(DIATOM_LOG_WARN, "proto: a %d-byte message refused, longer than %d",
+		     n, (int)sizeof buf - 3);
+		return;
+	}
 	buf[n++] = '\n';
 	/* MSG_NOSIGNAL: a launcher that died mid-write must not take Diatom with
 	 * it. The write fails, the next poll reports the hangup, and the game

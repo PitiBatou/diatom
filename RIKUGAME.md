@@ -181,6 +181,15 @@ diatom and the stub core first and runs every check, plus `check-pads`, so
 nothing passes by not running. `check-cheevos` links `-lm` (rcheevos uses
 `fmod`; without it the test didn't link on an x86-64 Arch host).
 
+## Protocol messages within their buffer
+
+`diatom_proto_send` (src/proto.c) wrote its newline at the length vsnprintf
+wanted, past the 1 KB buffer for a longer message. A message that long is now
+refused whole and logged, as cut short it would read as a valid line. `make
+check-protosend` sends short, at-the-limit and longer messages under
+AddressSanitizer; it fails on the old code with a stack-buffer-overflow. A
+generic fix, for Eric (RECORDS.md, Upstream reports).
+
 ## About this project
 
 RikuGame was built with AI assistance throughout: the code, kernel and build

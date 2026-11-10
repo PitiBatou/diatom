@@ -139,7 +139,7 @@ $(BUILD)/%.o: %.c
 # backend exists. Cheap to check, so check it.
 # Mechanical checks, each guarding a rule that decays the moment nothing fails
 # when it is broken: check-seam has held since day one for exactly that reason.
-check: check-seam check-corefacts check-rates check-cheevos check-proto check-port check-stateplane check-rewind check-options
+check: check-seam check-corefacts check-rates check-cheevos check-proto check-port check-stateplane check-rewind check-options check-protosend
 
 # RikuGame: every check, none skipped. `check` stays instant and offline,
 # running the integration tests against a desktop build only if one is
@@ -162,6 +162,16 @@ check-pads:
 			echo "check-pads: port/arcs_pads.h differs from $(TORTOS_SRC)/src/device/arcs_pads.h"; exit 1; }; \
 		echo "ok: arcs_pads.h is the same as TortOS's"; \
 	else echo "check-pads: skipped, no TortOS at $(TORTOS_SRC)"; fi
+
+# RikuGame: diatom_proto_send keeps a message within its buffer: short and
+# at-the-limit messages arrive whole, a longer one is refused (src/proto.c).
+# Under AddressSanitizer, so an overrun fails even if the bytes look right
+.PHONY: check-protosend
+check-protosend:
+	@mkdir -p $(BUILD)
+	@$(CC) -std=gnu11 -Wall -Wextra -O1 -g -fsanitize=address,undefined -Iinclude -Isrc \
+	      -Ivendor/rcheevos/include -o $(BUILD)/proto-send-test test/proto_send_test.c src/proto.c
+	@./$(BUILD)/proto-send-test $(BUILD)/proto-send-test.sock
 
 # RikuGame: every resident core keeps its own option table, past upstream's 8
 # (src/options.c, DIATOM_MAX_CORES); offline
