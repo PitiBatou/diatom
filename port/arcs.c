@@ -1160,6 +1160,18 @@ static void look_uniforms(GLuint prog, const mailbox_frame *f, float out_w, floa
 	}
 }
 
+/* RikuGame: Integer chosen (diatom_port_display_mode). On HDMI without an
+ * overlay the surface is scaled 1.5 (720p) or 2.25 (1080p) times onto the
+ * TV, so a whole-number scale on the surface isn't one on the TV, and a grid
+ * shader (LCD Grid) comes out uneven: there the scale is taken in the TV's
+ * pixels instead, in its 4:3 picture. */
+static volatile bool g_scale_integer;
+
+void diatom_port_display_mode(const char *name)
+{
+	g_scale_integer = name && !strcmp(name, "integer");
+}
+
 /* Draw one frame and whatever is over it, onto the current target. */
 static void draw_scene(const mailbox_frame *f, bool overlay_live, bool osd_live,
                        int osd_kind, int osd_level, int osd_max, bool lowbat,
@@ -1207,6 +1219,21 @@ static void draw_scene(const mailbox_frame *f, bool overlay_live, bool osd_live,
 	ry = (float)dst.y;
 	rw = (float)dst.w;
 	rh = (float)dst.h;
+	/* RikuGame: Integer on HDMI without an overlay, in the TV's pixels */
+	if (!panel && g_on_hdmi && !hdmi_bezel && g_scale_integer && f->w > 0 && f->h > 0 &&
+	    g_pic_w > 0 && g_pic_h > 0) {
+		int gw = (game_turns & 1) ? f->h : f->w, gh = (game_turns & 1) ? f->w : f->h;
+		int k = (int)g_pic_w / gw < (int)g_pic_h / gh ? (int)g_pic_w / gw : (int)g_pic_h / gh;
+		float ow, oh;
+
+		if (k < 1) k = 1;
+		ow = (float)(k * gw);
+		oh = (float)(k * gh);
+		rx = floorf((g_pic_w - ow) / 2.0f) * g_surface_w / g_pic_w;
+		ry = floorf((g_pic_h - oh) / 2.0f) * g_surface_h / g_pic_h;
+		rw = ow * g_surface_w / g_pic_w;
+		rh = oh * g_surface_h / g_pic_h;
+	}
 	if (hdmi_bezel) {
 		/* In surface units over the whole output: each surface unit is target/surface */
 		g_pic_x = 0;

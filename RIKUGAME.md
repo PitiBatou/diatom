@@ -118,6 +118,16 @@ written for the launcher to say whose (/tmp/arcs-pads-lost). The device's own
 input nodes are found by name, so a pad plugged in at boot can't take their
 place.
 
+## Integer on HDMI
+
+On HDMI without an overlay the 640x480 surface is scaled 1.5 (720p) or 2.25
+(1080p) times onto the TV, so a whole-number scale chosen on the surface
+isn't one on the TV, and a grid shader (LCD Grid) came out uneven
+(2026-11-10). `apply_display` (src/main.c) tells the port the mode's name
+through the weak hook `diatom_port_display_mode` (include/diatom_port.h;
+default: nothing), and `port/arcs.c` then takes Integer in the TV's pixels,
+in its 4:3 picture: GBA 4x at 720p and 6x at 1080p, Game Boy 5x and 7x.
+
 ## Multitaps
 
 A core's 4-player adapter that is a libretro port device, not a core option

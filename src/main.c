@@ -532,6 +532,12 @@ __attribute__((weak)) bool diatom_port_set_rotation(unsigned quarter_turns)
 	return quarter_turns == 0;
 }
 
+/* RikuGame: nothing to do on a port that draws the surface as it is */
+__attribute__((weak)) void diatom_port_display_mode(const char *name)
+{
+	(void)name;
+}
+
 
 static const char *filter_name(diatom_filter f)
 {
@@ -556,6 +562,7 @@ static void apply_display(int mode, diatom_filter filter)
 	else
 		g_dst = diatom_scale_rect(diatom_modes[mode].mode, g_base_w, g_base_h,
 		                          g_base_aspect, g_caps.surface_w, g_caps.surface_h);
+	diatom_port_display_mode(diatom_modes[mode].name);   /* RikuGame */
 	printf("diatom: display %-10s %-7s %4dx%-4d at %4d,%-4d  %s\n",
 	       diatom_modes[mode].name, filter_name(filter),
 	       g_dst.w, g_dst.h, g_dst.x, g_dst.y, diatom_modes[mode].note);

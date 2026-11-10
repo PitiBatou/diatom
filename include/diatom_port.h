@@ -122,6 +122,11 @@ void diatom_port_core_named(const char *name, const char *version);
  * core asks with SET_ROTATION (a vertical arcade game). False declines; the
  * weak default takes only 0. */
 bool diatom_port_set_rotation(unsigned quarter_turns);
+/* RikuGame: optional, whenever the display mode is chosen or restated: its
+ * name as the protocol gives it ("integer", "aspect"...), for a port whose
+ * output isn't the surface's size and places the game itself (the RG ARC-S
+ * on HDMI, where a whole-number scale must be one in the TV's pixels). */
+void diatom_port_display_mode(const char *name);
 
 /* An image composited over the presented frame for a while, in SCREEN space -
  * the same job the port already does for its own level bar, which is why it
