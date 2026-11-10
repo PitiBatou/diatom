@@ -148,6 +148,20 @@ touchpad, which SDL lists as pads of their own and which had claimed players
 (port/arcs_pads.h); a pad's key carries its Bluetooth address (EVIOCGUNIQ), so
 two of the same model are two players.
 
+## The NTSC look for the 32X and PC Engine
+
+PicoDrive and Beetle SuperGrafx have no NTSC filter of their own (2026-11-11).
+`src/rikugame_ntsc.c` applies blargg's (`vendor/blargg`, LGPL 2.1) to each
+frame the core hands over: on PicoDrive the Mega Drive's own, as Genesis Plus GX
+chooses them (`md_ntsc` at 320 wide, `sms_ntsc` at 256); on Beetle SuperGrafx
+`snes_ntsc`, exact in the 256-wide mode (the same 5.37 MHz pixel clock) and an
+approximation in 352 and 512, as Mesen2 does. The launcher sends the signal as
+`rikugame_ntsc=composite|svideo|rgb|monochrome`; its tables are made at load
+and when the signal changes, never on a game frame (made there, `snes_ntsc`'s
+50 ms stalled the paced loop and overflowed the audio). Hooks in shared code:
+`diatom_on_video`, the core's name at load and the game's end (`src/main.c`),
+and `diatom_options_set` (`src/options.c`).
+
 ## USB DAC
 
 A USB-C DAC on the RG ARC-S's OTG port (2026-11-07) is a fourth output beside

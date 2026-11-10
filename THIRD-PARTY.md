@@ -49,6 +49,20 @@ so the frontend can be exercised with no third-party binary present.
 - **By Sean Barrett and contributors**, https://github.com/nothings/stb, v2.30, commit d14d46f
 - **Public domain (Unlicense) or MIT**, at the reader's choice; the text is at the end of the file
 
+## blargg's NTSC filters (`vendor/blargg/`)
+
+`md_ntsc`, `sms_ntsc` and `snes_ntsc` by Shay Green (blargg), http://www.slack.net/~ant/:
+the NTSC look `src/rikugame_ntsc.c` gives PicoDrive and Beetle SuperGrafx.
+
+- **GNU Lesser General Public License 2.1** (or later), full text in
+  `vendor/blargg/LICENSE.txt`. Kept as their own files, compiled on their own.
+- `snes_ntsc` from Snes9x (https://github.com/libretro/snes9x, `filter/`, at
+  `61cced4`); its config set to RGB565 in and 16-bit out.
+- `md_ntsc` and `sms_ntsc` from Genesis Plus GX
+  (https://github.com/libretro/Genesis-Plus-GX, `core/ntsc/`, at `43b8d34`), as
+  EkeEke modified them; their blitters changed again here to read RGB565 pixels
+  and write the row they are given. Each changed file says so at its top.
+
 ## Libraries it links
 
 None are carried in this repository or shipped with diatom. It links against

@@ -27,7 +27,7 @@ LDFLAGS += -lz
 # Objects live under build/$(PORT)/ so host and cross builds cannot collide:
 # a leftover x86 main.o in a device link fails late and confusingly.
 BUILD := build/$(PORT)
-SRC   := src/main.c src/cheevos.c src/core.c src/env.c src/scale.c src/audio.c src/save.c src/proto.c src/options.c src/zip.c src/levels.c src/rewind.c src/rikugame_ports.c port/$(PORT).c
+SRC   := src/main.c src/cheevos.c src/core.c src/env.c src/scale.c src/audio.c src/save.c src/proto.c src/options.c src/zip.c src/levels.c src/rewind.c src/rikugame_ports.c src/rikugame_ntsc.c port/$(PORT).c
 OBJ   := $(SRC:%.c=$(BUILD)/%.o)
 BIN   := $(BUILD)/diatom
 CONFORM := $(BUILD)/diatom-conform
@@ -58,6 +58,12 @@ RC_OBJ := $(RC_SRC:%.c=$(BUILD)/%.o)
 RC_CFLAGS := -std=gnu11 -O2 -MMD -MP -DRC_DISABLE_LUA \
              -I$(RC_DIR)/include -I$(RC_DIR)/src
 $(RC_OBJ): CFLAGS := $(RC_CFLAGS)
+
+# RikuGame: blargg's NTSC filters (vendor/blargg, LGPL 2.1, src/rikugame_ntsc.h),
+# compiled on their own terms as rcheevos is
+NTSC_SRC := vendor/blargg/md_ntsc.c vendor/blargg/sms_ntsc.c vendor/blargg/snes_ntsc.c
+NTSC_OBJ := $(NTSC_SRC:%.c=$(BUILD)/%.o)
+$(NTSC_OBJ): CFLAGS := -std=gnu11 -O2 -MMD -MP
 
 ifeq ($(PORT),desktop)
   # sdl2-config ships with SDL2 itself; pkg-config is a separate install and is
@@ -120,9 +126,9 @@ $(STUB): test/stubcore.c
 run-stub: $(BIN) $(STUB)
 	./$(BIN) --core $(STUB)
 
-$(BIN): $(OBJ) $(RC_OBJ)
+$(BIN): $(OBJ) $(RC_OBJ) $(NTSC_OBJ)
 	@mkdir -p $(BUILD)
-	$(CC) -o $@ $(OBJ) $(RC_OBJ) $(LDFLAGS)
+	$(CC) -o $@ $(OBJ) $(RC_OBJ) $(NTSC_OBJ) $(LDFLAGS)
 
 $(BUILD)/%.o: %.c
 	@mkdir -p $(dir $@)
@@ -262,7 +268,7 @@ $(TOOLS_DIR)/allocwatch.o: tools/allocwatch.c
 	@mkdir -p $(TOOLS_DIR)
 	$(CC) $(CFLAGS) -c -o $@ $<
 
-$(CONFORM): $(OBJ) $(RC_OBJ) $(TOOLS_DIR)/allocwatch.o
+$(CONFORM): $(OBJ) $(RC_OBJ) $(NTSC_OBJ) $(TOOLS_DIR)/allocwatch.o
 	$(CC) -o $@ $^ $(LDFLAGS) \
 	  -Wl,--wrap=malloc -Wl,--wrap=calloc -Wl,--wrap=realloc -Wl,--wrap=free
 
@@ -273,4 +279,4 @@ conform: $(CONFORM)
 # would otherwise become the default goal, and `make` would silently build one
 # object and stop - which it did, on 2026-08-26, and looked exactly like the
 # docker mtime staleness it was added to prevent.
--include $(OBJ:.o=.d) $(RC_OBJ:.o=.d)
+-include $(OBJ:.o=.d) $(RC_OBJ:.o=.d) $(NTSC_OBJ:.o=.d)

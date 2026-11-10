@@ -24,6 +24,7 @@
 #include "diatom.h"
 #include "levels.h"
 #include "rikugame_ports.h"   /* RikuGame: multitaps */
+#include "rikugame_ntsc.h"    /* RikuGame: the NTSC look */
 #include "rewind.h"   /* RikuGame: rewind */
 
 /* --- the frame the core last handed us ----------------------------------- */
@@ -447,6 +448,8 @@ void diatom_on_video(const void *data, unsigned w, unsigned h, size_t pitch)
 	size_t need;
 
 	if (!data) return;          /* dupe: keep the previous frame */
+	/* RikuGame: the NTSC look, for cores without one (src/rikugame_ntsc.h) */
+	rg_ntsc_frame(&data, &w, &h, &pitch, g_policy.pixfmt == DIATOM_PIX_RGB565);
 	need = pitch * h;
 	if (need > g_frame_cap) {
 		void *p = realloc(g_frame, need);
@@ -1267,6 +1270,7 @@ static int run_session_inner(const diatom_session *sn)
 	       si.library_version ? si.library_version : "?");
 	diatom_port_core_named(si.library_name ? si.library_name : "?",
 	                       si.library_version ? si.library_version : "?");
+	rg_ntsc_core(si.library_name);   /* RikuGame: which NTSC filter */
 
 	/* Most cores declare their options during core open, but not all: some
 	 * wait until content is loaded, because what they offer depends on the
@@ -1969,6 +1973,7 @@ static int run_session_inner(const diatom_session *sn)
 
 	diatom_rewind_stop();   /* RikuGame: its summary line, its memory freed */
 	rg_ports_stop();        /* RikuGame: the next game starts with pads */
+	rg_ntsc_stop();         /* RikuGame: and with no NTSC look */
 
 	if (fast_frames)
 		step_report(g_speed, step_frames, step_periods,

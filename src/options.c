@@ -24,6 +24,7 @@
 #include <string.h>
 
 #include "rikugame_ports.h"   /* RikuGame */
+#include "rikugame_ntsc.h"    /* RikuGame */
 #include "diatom.h"
 
 #define MAX_TABLES   8      /* matches the resident-core registry */
@@ -220,6 +221,7 @@ bool diatom_options_set(const char *key, const char *value)
 	if (!key || !value) return false;
 	/* RikuGame: a port's controller, not the core's option (src/rikugame_ports.h) */
 	if (rg_ports_option(key, value)) return true;
+	if (rg_ntsc_option(key, value)) return true;    /* RikuGame: the NTSC look */
 
 	/* Recorded as INTENT, always, whether or not the core has declared this key
 	 * yet. The table below is the core's current state; this list is what the
