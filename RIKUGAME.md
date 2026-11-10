@@ -74,7 +74,9 @@ muted; turning one on turns the other off, and at the oldest state rewind turns 
 and the game plays on. Off at each game's start, as fast forward is reset. Every frame the
 core's state is saved into a 32 MB ring, keeping only the change from the last one (the two
 XORed, zero runs coded); each frame of rewind drops as many as its speed and loads the
-newest left. Off when a state is over 2 MB (the PlayStation's 4.3 MB). Settings from the
+newest left. Off when a state is over 2 MB (the PlayStation's 4.3 MB). In fast forward,
+which runs several frames a refresh, only the first of each is saved, so
+rewind costs one save a refresh there too. Settings from the
 environment (`src/rewind.h`). `REWIND x=N` (0 off) goes to the launcher on every change, as
 `SPEED x=N` does, for TortOS's notice.
 
