@@ -31,7 +31,9 @@ the archive whole: FBNeo's arcade sets are many files.
 A core given a zipped game in memory gets the inner file's name as its path, in the
 zip's folder: Nestopia loads the disk BIOS only for a path with `.fds`.
 `MAX_RESIDENT` is 16, as a full registry sends the extra cores down the slower path
-that restarts the screen for a game.
+that restarts the screen for a game. The option tables (`src/options.c`) number the
+same, from one count, `DIATOM_MAX_CORES` (`src/diatom.h`): left at 8, a ninth core's
+options were ignored. `make check-options` binds 12.
 
 ## The in-game menu's backdrop
 

@@ -14,6 +14,11 @@
 #ifndef DIATOM_H
 #define DIATOM_H
 
+/* RikuGame: how many cores stay loaded, and so how many option tables there
+ * are: one count, so the two can't differ (the RG ARC-S ships 10 cores; with
+ * 8 tables a ninth core's options were silently ignored) */
+#define DIATOM_MAX_CORES 16
+
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>

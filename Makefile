@@ -139,7 +139,16 @@ $(BUILD)/%.o: %.c
 # backend exists. Cheap to check, so check it.
 # Mechanical checks, each guarding a rule that decays the moment nothing fails
 # when it is broken: check-seam has held since day one for exactly that reason.
-check: check-seam check-corefacts check-rates check-cheevos check-proto check-port check-stateplane check-rewind
+check: check-seam check-corefacts check-rates check-cheevos check-proto check-port check-stateplane check-rewind check-options
+
+# RikuGame: every resident core keeps its own option table, past upstream's 8
+# (src/options.c, DIATOM_MAX_CORES); offline
+.PHONY: check-options
+check-options:
+	@mkdir -p $(BUILD)
+	@$(CC) -std=gnu11 -Wall -Wextra -O2 -Iinclude -Isrc -Ivendor/rcheevos/include \
+	      -o $(BUILD)/options-test test/options_test.c src/options.c
+	@./$(BUILD)/options-test
 
 # RikuGame: rewind's codec, both ways, offline (src/rewind.h)
 .PHONY: check-rewind

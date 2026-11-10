@@ -27,7 +27,7 @@
 #include "rikugame_ntsc.h"    /* RikuGame */
 #include "diatom.h"
 
-#define MAX_TABLES   8      /* matches the resident-core registry */
+#define MAX_TABLES   DIATOM_MAX_CORES   /* RikuGame: the resident-core registry's */
 #define MAX_OPTS    96      /* measured worst case is 40; headroom is cheap */
 #define MAX_PENDING 32
 
