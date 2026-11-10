@@ -84,6 +84,8 @@ static struct {
 	int                 pressed;                   /* a pad just pressed, or -1 */
 	bool                lost;                      /* a player's pad just went */
 	bool                quiet;                     /* settling after a pause: no "lost" */
+	bool                went;     /* a pad went during this poll: what it held lets go */
+	char                gone[PADS_KEY];            /* the last pad gone, for the launcher */
 	bool                on;
 	long                next_ms;  /* the next look for a new pad */
 } g_pads;
@@ -257,6 +259,9 @@ static void pads_claim(int k)
 static void pads_gone(int k)
 {
 	fprintf(stderr, "pads: %s gone\n", SDL_GameControllerName(g_pads.pad[k]));
+	g_pads.went = true;
+	/* Not one that went during a game: its page said so already */
+	if (!g_pads.quiet) snprintf(g_pads.gone, sizeof g_pads.gone, "%s", g_pads.key[k]);
 #ifdef ARCS_PADS_CLAIM
 	/* Not one that went while the game was paused: the launcher's menu was
 	 * up and showed it, and saying so on resume was a stale report of a
@@ -453,6 +458,7 @@ static int pads_poll(struct input_event *out, int max)
 	int n = 0, p;
 
 	if (!g_pads.on) return 0;
+	g_pads.went = false;
 	SDL_GameControllerUpdate();
 	if ((t = pads_now_ms()) >= g_pads.next_ms) {
 		g_pads.next_ms = t + 1000;
