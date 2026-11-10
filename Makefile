@@ -141,6 +141,28 @@ $(BUILD)/%.o: %.c
 # when it is broken: check-seam has held since day one for exactly that reason.
 check: check-seam check-corefacts check-rates check-cheevos check-proto check-port check-stateplane check-rewind check-options
 
+# RikuGame: every check, none skipped. `check` stays instant and offline,
+# running the integration tests against a desktop build only if one is
+# there; this builds the desktop diatom and the stub core first, so on a fresh
+# checkout nothing passes by not running. Then the ARC-S's shared controller
+# file against TortOS's copy (check-pads).
+.PHONY: check-all
+check-all:
+	$(MAKE) --no-print-directory PORT=desktop build/desktop/diatom build/desktop/stubcore.so
+	$(MAKE) --no-print-directory PORT=desktop check check-pads
+
+# RikuGame: port/arcs_pads.h is one file with TortOS's src/device/arcs_pads.h.
+# Compared when TortOS is beside this checkout (TORTOS_SRC); without it, said
+# so and skipped, so this repository still checks on its own.
+TORTOS_SRC ?= ../TortOS
+.PHONY: check-pads
+check-pads:
+	@if [ -f $(TORTOS_SRC)/src/device/arcs_pads.h ]; then \
+		cmp port/arcs_pads.h $(TORTOS_SRC)/src/device/arcs_pads.h || { \
+			echo "check-pads: port/arcs_pads.h differs from $(TORTOS_SRC)/src/device/arcs_pads.h"; exit 1; }; \
+		echo "ok: arcs_pads.h is the same as TortOS's"; \
+	else echo "check-pads: skipped, no TortOS at $(TORTOS_SRC)"; fi
+
 # RikuGame: every resident core keeps its own option table, past upstream's 8
 # (src/options.c, DIATOM_MAX_CORES); offline
 .PHONY: check-options
@@ -172,7 +194,7 @@ $(CHEEVOS_TEST): test/cheevos_test.c src/cheevos.c $(RC_OBJ)
 	@mkdir -p $(BUILD)
 	$(CC) -std=gnu11 -Wall -Wextra -Wno-unused-parameter -O2 \
 	      -Iinclude -Isrc -I$(RC_DIR)/include -DRC_DISABLE_LUA \
-	      -o $@ test/cheevos_test.c src/cheevos.c $(RC_OBJ)
+	      -o $@ test/cheevos_test.c src/cheevos.c $(RC_OBJ) -lm
 
 # Deliberately NOT part of `check`. It needs a build and it runs in real time -
 # Diatom paces to the core's frame rate, so 300 frames costs five seconds of

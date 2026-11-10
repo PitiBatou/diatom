@@ -92,7 +92,7 @@ round-trips the codec.
 
 USB pads on the RG ARC-S's OTG port and Bluetooth pads play as player 1
 beside the built-in controls (2026-11-07). `port/arcs_pads.h`, the same file
-as TortOS's `src/device/arcs_pads.h`, reads them through SDL's game
+as TortOS's `src/device/arcs_pads.h` (`make check-pads` compares them), reads them through SDL's game
 controller layer (layouts: SDL's own, automatic ones for pads the kernel
 names, and the community list `SDL_GAMECONTROLLERCONFIG_FILE` names, with
 RikuGame's corrections beside it) and turns each into the built-in pad's
@@ -172,6 +172,14 @@ own level ("usb=N" in /tmp/arcs-levels) and its own software volume, "USB
 Playback Volume" (plastron's asound.conf). A DAC refuses its first stream and
 takes the next, so opening `usb` is tried once more after 300 ms before the
 speaker. All in `port/arcs.c`; no hook in shared code.
+
+## Checks
+
+`make check` stays instant and offline: the integration tests run against
+the desktop build only if one is there. `make check-all` builds the desktop
+diatom and the stub core first and runs every check, plus `check-pads`, so
+nothing passes by not running. `check-cheevos` links `-lm` (rcheevos uses
+`fmod`; without it the test didn't link on an x86-64 Arch host).
 
 ## About this project
 
