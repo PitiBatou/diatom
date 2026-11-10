@@ -1365,6 +1365,8 @@ static uint32_t bo_fb(struct gbm_bo *bo)
  * is scanning out. With the launcher or the boot splash in front, the CRTC is
  * lit and a flip is all it takes; standalone, nothing is, and the first frame
  * sets the mode. */
+static long long mode_mhz(const drmModeModeInfo *m);   /* RikuGame */
+
 static bool take_display(void)
 {
 	drmModeCrtc *crtc;
@@ -1378,6 +1380,13 @@ static bool take_display(void)
 	g_have_master = true;
 	crtc = drmModeGetCrtc(g_drm_fd, g_crtc_id);
 	g_crtc_lit = crtc && crtc->mode_valid && crtc->buffer_id;
+	/* RikuGame: lit at another rate (the launcher's SDL took 1080p30): a flip
+	 * can't change the mode, so the first frame sets ours */
+	if (g_crtc_lit && g_on_hdmi && mode_mhz(&crtc->mode) / 1000 != mode_mhz(&g_mode) / 1000) {
+		port_logf(DIATOM_LOG_INFO, "arcs: HDMI lit at %lld Hz; setting %lld Hz",
+		          mode_mhz(&crtc->mode) / 1000, mode_mhz(&g_mode) / 1000);
+		g_crtc_lit = false;
+	}
 	drmModeFreeCrtc(crtc);
 	return true;
 }
@@ -2449,6 +2458,14 @@ void diatom_port_fast_clock(bool on)
  * closest to 60 Hz. */
 #define HDMI_MODE_FILE "/mnt/SDCARD/.userdata/arcs/hdmi-mode"
 
+/* RikuGame: a mode's refresh rate in mHz, from its pixel clock (kHz) */
+static long long mode_mhz(const drmModeModeInfo *m)
+{
+	long long total = (long long)m->htotal * m->vtotal;
+
+	return total ? m->clock * 1000000LL / total : 0;
+}
+
 static int hdmi_pick(const drmModeModeInfo *m, int n)
 {
 	int sizes[3][2] = { { 1280, 720 }, { 1280, 720 }, { 1920, 1080 } };
@@ -2530,7 +2547,8 @@ static bool kms_find(void)
 	 * ever needed, changes nothing the TV can see. */
 	if (g_on_hdmi && g_crtc_id && (lit = drmModeGetCrtc(g_drm_fd, g_crtc_id))) {
 		if (lit->mode_valid && lit->mode.hdisplay == g_mode.hdisplay &&
-		    lit->mode.vdisplay == g_mode.vdisplay)
+		    lit->mode.vdisplay == g_mode.vdisplay && mode_mhz(&lit->mode) / 1000 ==
+		    mode_mhz(&g_mode) / 1000)   /* RikuGame: and its rate, not 30 Hz */
 			g_mode = lit->mode;
 		drmModeFreeCrtc(lit);
 	}
