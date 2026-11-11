@@ -1747,6 +1747,26 @@ static int hdmi_cable(void)
 }
 
 static int g_cable_built = -2;      /* hdmi_cable() when the output was found */
+/* RikuGame: the cable moved during play: set here, on the presenting thread,
+ * and taken by the input's, which pauses the game when the launcher's
+ * settings (Scaling, Shader, core options, each per output) are the other
+ * screen's, for it to send this one's (TortOS's plat_output_paused) */
+static int g_output_moved;
+
+/* Whether the launcher's settings are for the screen in use: it notes the
+ * screen in /tmp/arcs-settings-output as it sends them. Read as the input
+ * takes the move, after any resend made while the game was paused. */
+static bool output_settings_stale(void)
+{
+	FILE *f = fopen("/tmp/arcs-settings-output", "r");
+	int was = -1;
+
+	if (f) {
+		if (fscanf(f, "%d", &was) != 1) was = -1;
+		fclose(f);
+	}
+	return was >= 0 && was != (g_on_hdmi ? 1 : 0);
+}
 
 /* The output again, for the cable as it now is: the surfaces made anew on
  * the same context (shaders and textures stay), the connector, CRTC and mode
@@ -1807,6 +1827,9 @@ static void output_follow(void)
 	          cable ? "connected" : "disconnected", g_on_hdmi ? "HDMI" : "panel",
 	          g_panel_w, g_panel_h, g_crtc_id,
 	          (unsigned long long)(diatom_port_now_us() - now));
+	/* RikuGame: for the input to see whether the settings follow. Not for a
+	 * mode chosen in the launcher's menu (moved): it sent them already */
+	if (!moved) __atomic_store_n(&g_output_moved, 1, __ATOMIC_RELEASE);
 }
 
 static void *present_thread(void *arg)
@@ -2299,6 +2322,19 @@ void diatom_port_input_poll(void)
 		 * which says whose (arcs_pads.h, PADS_LOST) */
 		/* Not when MENU is held: letting go of it opens the menu already */
 		if (pads_take_lost() && !menu_held) tap = 2;
+		/* RikuGame: the screen moved (output_follow) and the launcher's
+		 * settings are the other's: MENU too, noted first, so the launcher
+		 * sends this screen's and resumes without its menu. A MENU held
+		 * opens the menu as it lets go, which sends them too: no note */
+		if (__atomic_exchange_n(&g_output_moved, 0, __ATOMIC_ACQ_REL) && !menu_held &&
+		    output_settings_stale()) {
+			FILE *f = fopen("/tmp/arcs-output-moved", "w");
+
+			if (f) fclose(f);
+			port_logf(DIATOM_LOG_INFO, "arcs: paused for the %s's settings",
+			          g_on_hdmi ? "HDMI" : "panel");
+			tap = 2;
+		}
 		if (tap == 2)      g_ext |=  DIATOM_BIT(DIATOM_BTN_MENU);
 		else if (tap == 1) g_ext &= ~DIATOM_BIT(DIATOM_BTN_MENU);
 		if (tap) tap--;
