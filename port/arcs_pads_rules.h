@@ -83,10 +83,9 @@ static inline const char *pads_rule_name(const char *key)
 	return sp ? sp + 1 : key;
 }
 
-/* Whether SDL's device by this name is not one to open: the built-in controls
- * (read by the device file), and a pad's other halves, which SDL lists as
- * pads of their own (a DualShock 4's or DualSense's motion sensors and
- * touchpad, two entries for each DS4, 2026-11-08) */
+/* Ignore the built-in controls (read by the device file) and controller
+ * sensor and touchpad subdevices, which SDL lists as separate joysticks
+ * without gamepad buttons. */
 static inline bool pads_rule_skip(const char *name)
 {
 	return name && (!strcmp(name, PADS_BUILTIN) || strstr(name, "Motion Sensors") ||
@@ -103,11 +102,9 @@ static inline int pads_rule_claimed(pads_claims c, const char *key)
 	return -1;
 }
 
-/* A pad pressed with no player: the one its key has (a pad found twice, as a
- * Bluetooth pad reconnecting can be for a moment, old and new, takes the one
- * it has, never a second: 2026-11-08, a DualShock 4 on players 2 and 3);
- * else player 1 if no pad has joined it, else the first free of 2 to 4,
- * claimed for the key. -1 when all four are taken. */
+/* Reuse an existing identity's claim; duplicate observations during reconnect
+ * must not allocate a second player. Otherwise take player 1 if no pad has
+ * joined it, else the first free of 2 to 4. -1 when all four are taken. */
 static inline int pads_rule_claim(pads_claims c, const char *key)
 {
 	int p = pads_rule_claimed(c, key);
@@ -197,10 +194,9 @@ static inline bool pads_rule_status_parse(const char *line, int *player, bool *t
 	return true;
 }
 
-/* Whether a pad that went is told to the launcher (/tmp/arcs-pads-lost) and
- * stops the game: a player's, gone in play. Not one that went while the game
- * was paused: the launcher's menu was up and showed it, and saying so on
- * resume was a stale report of a pad since reassigned (2026-11-08). */
+/* Report a lost pad only for a claimed player during play. Suppress loss
+ * reports for pads removed while paused; the launcher already observed them
+ * and may have reassigned players. */
 static inline bool pads_rule_lost(int player, bool paused)
 {
 	return player >= 0 && !paused;

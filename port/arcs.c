@@ -160,25 +160,10 @@ struct dm_ctl_elem_value {
 #define GAIN_CTL     "Master Playback Volume"
 #define GAIN_LEVELS  20         /* what the USER moves in: 20 steps of 5% */
 
-/* The windows the twenty levels spread over, as ATTENUATION from the
- * register's top: 0 is 255, 0 dB.
- *
- * The Pixel 2's, set there by ear with a game playing, as the Brick's were (the
- * steps taken are in TortOS's src/device/pixel2.c); the ARC-S's are still to
- * be set. Speaker: level 20 on raw
- * 255, level 1 on raw 172, about 31 dB. Headphones (Apple EarPods): level 20
- * on raw 244, level 1 on raw 76, about 63 dB. The windows below are the ones
- * that land levels 1 and 20 exactly there with the rounding both sides share.
- *
- * Level 0 is raw 0, -95 dB, as the cut: the control has no switch. Whether
- * that is silent by ear is also unmeasured.
- *
- * Attenuation, not raw, because that is how TortOS's launcher holds it (its
- * src/device/pixel2.c): its shared ladder arithmetic was written for the
- * Brick's inverted register, loud end low, and attenuation is that shape. The
- * same numbers and the same rounding on both sides, for the reason brick.c
- * gives: a level that crosses the socket has to mean the same thing on both.
- * Change one, change the other. */
+/* Represent volume windows as attenuation from raw 255 so launcher and port
+ * share ladder rounding. Pixel 2 reference endpoints: speaker 172-255,
+ * headphones 76-244; raw 0 is minimum gain. The ARC-S's are still to be set
+ * by ear. Match TortOS's ARC-S windows. */
 /* ARC-S inherits Pixel 2 volume windows provisionally; verify on this
  * hardware and update TortOS's matching values together. */
 #define GAIN_RAW_MAX    255
@@ -955,16 +940,12 @@ static void look_refresh(void)
 	free(mask);
 }
 
-/* An overlay in the RetroArch sense, a bezel or LCD grid over the game: a PNG
- * with alpha, between the game and the notices. Named bezel here as OVERLAY is
- * Diatom's timed notice. The launcher writes one file per output,
- * /tmp/arcs-bezel for the panel and /tmp/arcs-bezel-hdmi for HDMI, one line
- * each: "x y w h opacity integer path". x y w h is the game's rect as the
- * overlay asks (w 0: leave the rect alone; w -1: whole-number lines), on the
- * 640x480 panel or in 1920x1080 pixels for HDMI whatever the mode; opacity is
- * 0 to 1; integer 1 puts the game at the largest whole-number scale inside the
- * rect. No file: no overlay. The panel's is drawn pixel for pixel, as its grid
- * is made for exact pixels; HDMI's is scaled to the mode. */
+/* Draw a PNG bezel between the game and notices. Read /tmp/arcs-bezel on the
+ * panel or /tmp/arcs-bezel-hdmi on HDMI as x y w h opacity integer path.
+ * Width 0 preserves the default rect; -1 requests whole-line scaling; integer
+ * 1 scales the game by whole numbers inside the rect. Missing configuration
+ * disables the bezel. Panel coordinates are pixel-exact; HDMI's are in
+ * 1920x1080 pixels whatever the mode. */
 #define STB_IMAGE_STATIC
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_PNG
@@ -2425,11 +2406,8 @@ static int hdmi_pick(const drmModeModeInfo *m, int n)
 	return best < 0 ? 0 : best;
 }
 
-/* The connected connector, the CRTC driving it and its mode. ARC-S: HDMI when
- * a cable is in, as the launcher picks it, else the panel (DSI), whose
- * preferred mode is its only mode (480x640). Called again by output_follow
- * when the cable moves during a game. Pass 0 takes only HDMI, pass 1 only
- * DSI, pass 2 anything. */
+/* Select HDMI, then DSI, then any connected output, including during hotplug
+ * reconfiguration. */
 static bool kms_find(void)
 {
 	drmModeRes *res = drmModeGetResources(g_drm_fd);

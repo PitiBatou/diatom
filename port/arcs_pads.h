@@ -1,42 +1,9 @@
-/* RikuGame: external controllers on the RG ARC-S, USB on the OTG port and
- * Bluetooth, as player 1 beside the built-in controls.
- *
- * The same file in diatom (port/arcs_pads.h) and TortOS
- * (src/device/arcs_pads.h): keep the two identical. Included once, by the
- * ARC-S's device file, which is why it holds the code and not only names.
- *
- * SDL's game controller layer finds the pads, without udev (inotify on
- * /dev/input), and reads them by what a button is: its own layouts for
- * hundreds of pads, an automatic one for any the kernel names (xpad,
- * hid-playstation, hid-nintendo), and the community list's for the rest
- * (res/controllers/gamecontrollerdb.txt, named by SDL_GAMECONTROLLERCONFIG_FILE
- * in launch.sh), then ours, which corrects it (rikugame.txt beside it). Each change comes back as the
- * key the built-in pad would send for it, so everything after (the maps,
- * MENU and its chords, volume and brightness under MENU) is the built-in
- * pad's, unchanged. By position, as the ARC's own caps are: bottom is B,
- * right A, left Y, top X, whatever the pad prints on them. Home or Guide is
- * MODE (MENU); the left stick is the d-pad too; the triggers are L2 and R2;
- * the stick clicks Z and C, the ARC's L3 and R3.
- *
- * Players, press to claim (Bap, 2026-11-08; RECORDS.md, Local multiplayer),
- * where the includer defines ARCS_PADS_CLAIM (diatom's port, which feeds the
- * game): the built-in controls are player 1; the first external pad pressed
- * joins player 1, so one person picks up any pad and plays; the next claims
- * player 2, then 3, then 4. Or, set on the Controllers page (PADS_FIRST), the
- * first pad is player 2, for a second person beside the one on the device. A pad that goes keeps its player for the session,
- * found again by its key when it comes back. Reassign forgets them all
- * and the pads claim again in the order pressed. Home or Guide on any pad is
- * MENU. The players are written to PADS_FILE, for the launcher's Controllers
- * page, whose Reassign asks each player's pad for Start in turn
- * (pads_take_pressed, on its side) and hands the result over in PADS_ASSIGN, read within a second of
- * the game running again.
- *
- * Without ARCS_PADS_CLAIM (TortOS, at the shelf and in its menus) every pad is
- * player 1, combined, as before.
- *
- * The rules (a pad's key, which player it claims, Reassign, the files'
- * formats and who writes them) are in arcs_pads_rules.h, apart from SDL and
- * the files, and tested there; this finds the pads and moves the files. */
+/* RikuGame: SDL controller support shared byte-for-byte between
+ * diatom/port/arcs_pads.h and TortOS/src/device/arcs_pads.h. Apply community
+ * mappings, then local overrides; map buttons by position and Guide to MENU.
+ * With ARCS_PADS_CLAIM, presses claim players 1-4 and reconnecting pads
+ * retain their claims; otherwise all pads combine as player 1. Claim rules
+ * and the files shared with the launcher are in arcs_pads_rules.h. */
 #ifndef ARCS_PADS_H
 #define ARCS_PADS_H
 
@@ -153,8 +120,8 @@ static int pads_slot(SDL_JoystickID id)
 	return -1;
 }
 
-/* A pad's key (pads_rule_key), with the kernel's unique id read from its
- * evdev node (EVIOCGUNIQ), SDL's path to it */
+/* Build identity from GUID, optional evdev EVIOCGUNIQ and name. Include the
+ * unique ID to distinguish same-model controllers when one is available. */
 static void pads_key(int index, const char *guid, const char *name, char *out)
 {
 	char uniq[48] = "";
@@ -169,8 +136,8 @@ static void pads_key(int index, const char *guid, const char *name, char *out)
 	pads_rule_key(guid, uniq, name, out);
 }
 
-/* PADS_FILE, whole (arcs_pads_rules.h has its format). Only where players
- * are claimed. */
+/* Publish claimed players to PADS_FILE, written whole. Only where players are
+ * claimed. */
 static void pads_write(void)
 {
 #ifdef ARCS_PADS_CLAIM

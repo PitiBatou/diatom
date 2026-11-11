@@ -1593,10 +1593,8 @@ static int run_session_inner(const diatom_session *sn)
 			 * here, and not over a socket at 10Hz. Every frame the game runs,
 			 * fast or not. */
 			diatom_cheevos_frame();
-			/* RikuGame: rewind's capture; while fast forward runs several
-			 * frames a turn, only the turn's first, so its cost stays one
-			 * save a refresh (each save cost Snes9x about 1.5 ms, taken
-			 * from fast forward's top speed) */
+			/* RikuGame: capture rewind once per host turn, even
+			 * during fast forward, to bound serialization cost. */
 			if (!fast || ran == 1) diatom_rewind_frame();
 
 			/* A running average, an eighth new, of each kind. The first one
