@@ -38,9 +38,9 @@ bool rg_ntsc_option(const char *key, const char *value)
 	for (i = 0; value && i < (int)(sizeof SIGNALS / sizeof SIGNALS[0]); i++)
 		if (!strcmp(value, SIGNALS[i])) g_signal = i;
 	g_ready = false;
-	/* Made now, while the game is paused in the menu: snes_ntsc's tables
-	 * take about 50 ms, and made on the next frame they stalled the paced
-	 * loop, whose catch-up overflowed the audio (2026-11-11) */
+	/* Build the tables now, while the game is paused: snes_ntsc's take about
+	 * 50 ms, and building them on the next frame stalls the paced loop until
+	 * its catch-up overflows the audio. */
 	if (g_signal >= 0 && g_family != NONE) make_tables();
 	return true;
 }
