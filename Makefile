@@ -139,7 +139,7 @@ $(BUILD)/%.o: %.c
 # backend exists. Cheap to check, so check it.
 # Mechanical checks, each guarding a rule that decays the moment nothing fails
 # when it is broken: check-seam has held since day one for exactly that reason.
-check: check-seam check-corefacts check-rates check-cheevos check-proto check-port check-stateplane check-rewind check-options check-protosend
+check: check-seam check-corefacts check-rates check-cheevos check-proto check-port check-stateplane check-rewind check-options check-protosend check-padrules
 
 # RikuGame: every check, none skipped. `check` stays instant and offline,
 # running the integration tests against a desktop build only if one is
@@ -151,17 +151,30 @@ check-all:
 	$(MAKE) --no-print-directory PORT=desktop build/desktop/diatom build/desktop/stubcore.so
 	$(MAKE) --no-print-directory PORT=desktop check check-pads
 
-# RikuGame: port/arcs_pads.h is one file with TortOS's src/device/arcs_pads.h.
-# Compared when TortOS is beside this checkout (TORTOS_SRC); without it, said
-# so and skipped, so this repository still checks on its own.
+# RikuGame: port/arcs_pads.h and arcs_pads_rules.h are one file each with
+# TortOS's in src/device/. Compared when TortOS is beside this checkout
+# (TORTOS_SRC); without it, said so and skipped, so this repository still
+# checks on its own.
 TORTOS_SRC ?= ../TortOS
 .PHONY: check-pads
 check-pads:
 	@if [ -f $(TORTOS_SRC)/src/device/arcs_pads.h ]; then \
-		cmp port/arcs_pads.h $(TORTOS_SRC)/src/device/arcs_pads.h || { \
-			echo "check-pads: port/arcs_pads.h differs from $(TORTOS_SRC)/src/device/arcs_pads.h"; exit 1; }; \
-		echo "ok: arcs_pads.h is the same as TortOS's"; \
+		for h in arcs_pads.h arcs_pads_rules.h; do \
+			cmp port/$$h $(TORTOS_SRC)/src/device/$$h || { \
+				echo "check-pads: port/$$h differs from $(TORTOS_SRC)/src/device/$$h"; exit 1; }; \
+		done; \
+		echo "ok: arcs_pads.h and arcs_pads_rules.h are the same as TortOS's"; \
 	else echo "check-pads: skipped, no TortOS at $(TORTOS_SRC)"; fi
+
+# RikuGame: the ARC-S controllers' rules (port/arcs_pads_rules.h) on made-up
+# pads: press to claim, four players, reconnect, a pad seen twice, two of one
+# model, no unique id, Reassign, gone while paused, the players' file lines.
+.PHONY: check-padrules
+check-padrules:
+	@mkdir -p $(BUILD)
+	@$(CC) -std=gnu11 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined \
+	      -o $(BUILD)/pads-rules-test test/pads_rules_test.c
+	@./$(BUILD)/pads-rules-test
 
 # RikuGame: diatom_proto_send keeps a message within its buffer: short and
 # at-the-limit messages arrive whole, a longer one is refused (src/proto.c).

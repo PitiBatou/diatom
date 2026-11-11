@@ -23,7 +23,7 @@
  * game): the built-in controls are player 1; the first external pad pressed
  * joins player 1, so one person picks up any pad and plays; the next claims
  * player 2, then 3, then 4. A pad that goes keeps its player for the session,
- * found again by name and GUID when it comes back. Reassign forgets them all
+ * found again by its key when it comes back. Reassign forgets them all
  * and the pads claim again in the order pressed. Home or Guide on any pad is
  * MENU. The players are written to PADS_FILE, for the launcher's Controllers
  * page, whose Reassign asks each player's pad for Start in turn
@@ -31,7 +31,11 @@
  * the game running again.
  *
  * Without ARCS_PADS_CLAIM (TortOS, at the shelf and in its menus) every pad is
- * player 1, combined, as before. */
+ * player 1, combined, as before.
+ *
+ * The rules (a pad's key, which player it claims, Reassign, the files'
+ * formats and who writes them) are in arcs_pads_rules.h, apart from SDL and
+ * the files, and tested there; this finds the pads and moves the files. */
 #ifndef ARCS_PADS_H
 #define ARCS_PADS_H
 
@@ -48,9 +52,9 @@
 
 #include <SDL.h>
 
+#include "arcs_pads_rules.h"
+
 #define PADS_MAX 8
-/* The built-in controls, which the device file reads itself */
-#define PADS_BUILTIN "rg_arc_joypad"
 /* A stick or trigger past half way is pressed */
 #define PADS_PRESS 16384
 
@@ -64,20 +68,18 @@ static const uint16_t pads_code[P_N] = {
 	BTN_Z, BTN_C,      /* the ARC's L3 and R3 */
 };
 
-#define PADS_PLAYERS  4
 #define PADS_FILE     "/tmp/arcs-pads"
 #define PADS_ASSIGN   "/tmp/arcs-pads-assign"
 /* Players whose controller went in a game, a number a line, for the launcher
  * to say so when the game stops for it (pads_take_lost) */
 #define PADS_LOST     "/tmp/arcs-pads-lost"
-#define PADS_KEY      96
 
 static struct {
 	SDL_GameController *pad[PADS_MAX];
 	SDL_JoystickID      id[PADS_MAX];
-	char                key[PADS_MAX][PADS_KEY];   /* GUID and name */
+	char                key[PADS_MAX][PADS_KEY];   /* pads_rule_key's */
 	int                 player[PADS_MAX];          /* 0-3, or -1: not claimed */
-	char                claim[PADS_PLAYERS][PADS_KEY]; /* who has each, gone or not */
+	pads_claims         claim;    /* who has each player, gone or not */
 	uint32_t            held;     /* bits of P_*, player 1's pads together */
 	uint32_t            bits[PADS_PLAYERS];        /* bits of P_*, players 2-4 */
 	uint32_t            last[PADS_MAX];            /* each pad's, at the last look */
@@ -150,54 +152,39 @@ static int pads_slot(SDL_JoystickID id)
 	return -1;
 }
 
-/* A pad's key: its GUID, the kernel's unique id for it where it has one (a
- * Bluetooth pad's address, a USB serial number), a space, its name. Without
- * the id two pads of a kind (two DualShock 4s) were one key, and shared a
- * player. The id read from its evdev node (EVIOCGUNIQ), SDL's path to it. */
+/* A pad's key (pads_rule_key), with the kernel's unique id read from its
+ * evdev node (EVIOCGUNIQ), SDL's path to it */
 static void pads_key(int index, const char *guid, const char *name, char *out)
 {
 	char uniq[48] = "";
 	const char *path = SDL_JoystickPathForIndex(index);
-	int fd, i;
+	int fd;
 
 	if (path && (fd = open(path, O_RDONLY | O_CLOEXEC)) >= 0) {
 		if (ioctl(fd, EVIOCGUNIQ(sizeof uniq - 1), uniq) < 0) uniq[0] = '\0';
 		close(fd);
 	}
 	uniq[sizeof uniq - 1] = '\0';
-	for (i = 0; uniq[i]; i++)             /* the key's first space is the name's */
-		if (uniq[i] == ' ' || uniq[i] == '\t') uniq[i] = '_';
-	snprintf(out, PADS_KEY, "%s%s%s %s", guid, uniq[0] ? "/" : "", uniq, name ? name : "");
+	pads_rule_key(guid, uniq, name, out);
 }
 
-/* The player a pad claimed earlier this session, by its key, or -1 */
-static int pads_claimed(const char *key)
-{
-	int p;
-
-	for (p = 0; p < PADS_PLAYERS; p++)
-		if (g_pads.claim[p][0] && !strcmp(g_pads.claim[p], key)) return p;
-	return -1;
-}
-
-/* Who is which player, for the launcher: one line a claimed player, "N<tab>
- * connected (1 or 0)<tab>key" (the GUID, a space, the name), N from 1. The key
- * lets the launcher see for itself whether the pad is there while the game is
- * paused and this side looks at nothing. Only where players are claimed. */
+/* PADS_FILE, whole (arcs_pads_rules.h has its format). Only where players
+ * are claimed. */
 static void pads_write(void)
 {
 #ifdef ARCS_PADS_CLAIM
 	FILE *f = fopen(PADS_FILE ".new", "w");
+	char line[PADS_KEY + 16];
 	int p, k;
 
 	if (!f) return;
 	for (p = 0; p < PADS_PLAYERS; p++) {
-		int there = 0;
+		bool there = false;
 
-		if (!g_pads.claim[p][0] || !strcmp(g_pads.claim[p], "-")) continue;
 		for (k = 0; k < PADS_MAX; k++)
-			if (g_pads.pad[k] && g_pads.player[k] == p) there = 1;
-		fprintf(f, "%d\t%d\t%s\n", p + 1, there, g_pads.claim[p]);
+			if (g_pads.pad[k] && g_pads.player[k] == p) there = true;
+		if (pads_rule_status_line(line, sizeof line, p, there, g_pads.claim[p]) > 0)
+			fputs(line, f);
 	}
 	fclose(f);
 	rename(PADS_FILE ".new", PADS_FILE);
@@ -205,49 +192,30 @@ static void pads_write(void)
 }
 
 #ifdef ARCS_PADS_CLAIM
-/* The launcher's Reassign: who is which player now, a line each, "N<tab>key"
- * (N from 1; player 1 with no key is the device's own controls alone). Every
- * claim before it is forgotten, and pads not in it claim when pressed. */
+/* The launcher's Reassign (PADS_ASSIGN; arcs_pads_rules.h has its rules) */
 static void pads_assign(FILE *f)
 {
 	char line[PADS_KEY + 16];
-	int k, p;
+	int k;
 
-	memset(g_pads.claim, 0, sizeof g_pads.claim);
-	while (fgets(line, sizeof line, f)) {
-		char *tab = strchr(line, '\t');
-
-		line[strcspn(line, "\n")] = '\0';
-		if (!tab || (p = atoi(line)) < 1 || p > PADS_PLAYERS || !tab[1]) continue;
-		if (pads_claimed(tab + 1) >= 0) continue;    /* one player a pad */
-		snprintf(g_pads.claim[p - 1], PADS_KEY, "%s", tab + 1);
-	}
-	/* Player 1 taken even when nobody joins it, so a pad pressed later is
-	 * player 2, not a second hand on player 1 */
-	if (!g_pads.claim[0][0]) snprintf(g_pads.claim[0], PADS_KEY, "-");
+	pads_rule_assign_begin(g_pads.claim);
+	while (fgets(line, sizeof line, f)) pads_rule_assign_line(g_pads.claim, line);
+	pads_rule_assign_end(g_pads.claim);
 	for (k = 0; k < PADS_MAX; k++)
-		g_pads.player[k] = g_pads.pad[k] ? pads_claimed(g_pads.key[k]) : -1;
+		g_pads.player[k] = g_pads.pad[k] ? pads_rule_claimed(g_pads.claim, g_pads.key[k]) : -1;
 	fprintf(stderr, "pads: players reassigned by the launcher\n");
 	pads_write();
 }
 
-/* A pad pressed for the first time: player 1 if no pad has joined it, else the
- * first free of 2 to 4; none when all four are taken */
+/* A pad pressed with no player (pads_rule_claim) */
 static void pads_claim(int k)
 {
-	int p;
+	bool had = pads_rule_claimed(g_pads.claim, g_pads.key[k]) >= 0;
+	int p = pads_rule_claim(g_pads.claim, g_pads.key[k]);
 
-	/* One player a pad: a pad found twice (a Bluetooth pad reconnecting can
-	 * be open twice for a moment, old and new) takes the one it has, never a
-	 * second (2026-11-08, a DualShock 4 on players 2 and 3) */
-	if ((p = pads_claimed(g_pads.key[k])) >= 0) {
-		g_pads.player[k] = p;
-		return;
-	}
-	for (p = 0; p < PADS_PLAYERS && g_pads.claim[p][0]; p++) { }
-	if (p == PADS_PLAYERS) return;
+	if (p < 0) return;                 /* all four taken */
 	g_pads.player[k] = p;
-	snprintf(g_pads.claim[p], PADS_KEY, "%s", g_pads.key[k]);
+	if (had) return;                   /* a pad found twice: the one it has */
 	fprintf(stderr, "pads: %s claims player %d\n",
 	        SDL_GameControllerName(g_pads.pad[k]), p + 1);
 	pads_write();
@@ -263,10 +231,8 @@ static void pads_gone(int k)
 	/* Not one that went during a game: its page said so already */
 	if (!g_pads.quiet) snprintf(g_pads.gone, sizeof g_pads.gone, "%s", g_pads.key[k]);
 #ifdef ARCS_PADS_CLAIM
-	/* Not one that went while the game was paused: the launcher's menu was
-	 * up and showed it, and saying so on resume was a stale report of a
-	 * pad since reassigned (2026-11-08) */
-	if (g_pads.player[k] >= 0 && !g_pads.quiet) {
+	/* g_pads.quiet: settling after a pause (pads_rule_lost) */
+	if (pads_rule_lost(g_pads.player[k], g_pads.quiet)) {
 		FILE *f = fopen(PADS_LOST, "a");
 
 		if (f) {
@@ -296,12 +262,7 @@ static void pads_scan(void)
 		char guid[33];
 
 		if (pads_slot(SDL_JoystickGetDeviceInstanceID(i)) >= 0) continue;
-		if (name && !strcmp(name, PADS_BUILTIN)) continue;
-		/* A pad's other halves, which SDL lists as pads of their own: a
-		 * DualShock 4's or DualSense's motion sensors and touchpad (two
-		 * entries for each DS4, 2026-11-08), no buttons, not a controller */
-		if (name && (strstr(name, "Motion Sensors") || strstr(name, "Touchpad")))
-			continue;
+		if (pads_rule_skip(name)) continue;
 		if (!SDL_IsGameController(i)) {
 			static SDL_JoystickID told = -1;
 
@@ -320,7 +281,7 @@ static void pads_scan(void)
 		g_pads.id[k] = SDL_JoystickGetDeviceInstanceID(i);
 		SDL_JoystickGetGUIDString(SDL_JoystickGetDeviceGUID(i), guid, sizeof guid);
 		pads_key(i, guid, name, g_pads.key[k]);
-		g_pads.player[k] = pads_claimed(g_pads.key[k]);
+		g_pads.player[k] = pads_rule_claimed(g_pads.claim, g_pads.key[k]);
 		{
 			/* Which layout SDL took: a wrong one shows here */
 			char *m = SDL_GameControllerMapping(c);
@@ -389,11 +350,7 @@ static uint32_t pads_gather(void)
 		g_pads.last[k] = s;
 #ifdef ARCS_PADS_CLAIM
 		if (g_pads.player[k] < 0 && s) pads_claim(k);
-		p = g_pads.player[k];
-		if (p < 0) continue;
-		now |= s & (1u << P_MODE);
-		if (p == 0) now |= s;
-		else        g_pads.bits[p] |= s & ~(1u << P_MODE);
+		pads_rule_route(g_pads.player[k], s, 1u << P_MODE, &now, g_pads.bits);
 #else
 		now |= s;
 #endif
@@ -423,7 +380,7 @@ static inline bool pads_take_lost(void)
 	return l;
 }
 
-/* Whether a pad with this key (GUID and name) is connected now */
+/* Whether a pad with this key (pads_rule_key's) is connected now */
 static inline bool pads_has_key(const char *key)
 {
 	int k;

@@ -122,6 +122,16 @@ written for the launcher to say whose (/tmp/arcs-pads-lost). The device's own
 input nodes are found by name, so a pad plugged in at boot can't take their
 place.
 
+The rules (a pad's key, which player it claims, Reassign's lines, a pad gone
+while paused, where its buttons go) are in `port/arcs_pads_rules.h`, apart
+from SDL and the files (2026-11-11, from the GPT 6.1 Sol review's 2.2), the
+same file as TortOS's `src/device/arcs_pads_rules.h`. Its head says the
+three /tmp/arcs-pads* files' formats, who writes and reads each, and how
+(whole and renamed, or appended). `make check-padrules` runs the rules on
+made-up pads (test/pads_rules_test.c): press to claim, four players,
+reconnect, a pad seen twice, two of one model, no unique id (two such pads
+share a player: known), Reassign, gone while paused, the files' lines.
+
 ## Integer on HDMI
 
 On HDMI without an overlay the 640x480 surface is scaled 1.5 (720p) or 2.25
@@ -177,7 +187,8 @@ speaker. All in `port/arcs.c`; no hook in shared code.
 
 `make check` stays instant and offline: the integration tests run against
 the desktop build only if one is there. `make check-all` builds the desktop
-diatom and the stub core first and runs every check, plus `check-pads`, so
+diatom and the stub core first and runs every check, plus `check-pads` (both
+controller headers), so
 nothing passes by not running. `check-cheevos` links `-lm` (rcheevos uses
 `fmod`; without it the test didn't link on an x86-64 Arch host).
 
