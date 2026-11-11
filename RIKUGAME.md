@@ -9,6 +9,9 @@ v2.1.1 ships (upstream has no tag for it). The RK817 headroom that commit
 gives the Pixel 2 isn't in `port/arcs.c`: the ARC-S played the same loud
 intro clean on its speaker and headphones.
 
+Why the ARC-S code is the way it is, with the measurements and sources behind
+each choice, is in [DECISIONS.md](DECISIONS.md).
+
 ## Looks
 
 The RG ARC-S draws nearest and `smooth` (bilinear), and any single-pass RetroArch

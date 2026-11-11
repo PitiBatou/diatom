@@ -1,0 +1,65 @@
+# Decisions: diatom on the RG ARC-S
+
+Why the ARC-S port is the way it is, with the measurement or source behind
+each choice. RIKUGAME.md maps where we differ from upstream; RECORDS.md
+(outside the repos) keeps the full dated history.
+
+## Presentation
+
+- **OpenGL ES on a GBM surface, page-flipped by a thread, the blit on the
+  GPU.** The CPU blit measured 7.7 ms a frame here, against a SNES core that
+  already takes 10.5.
+- **The panel's colour matrix costs nothing measurable:** 8.69 ms a frame
+  with it, 8.86 without, the same within noise (tuned by eye and measured
+  2026-10-07).
+- **The scanout format is ARGB8888**; anything else was refused with EINVAL.
+- **HDMI asks for 60 Hz**, matching TortOS: SDL's size-only choice had lit
+  1080p30 and 720p50 on an LG TV (2026-11-09).
+- **The HDMI cable is read from sysfs, not by probing the TV:** 1000 reads
+  took 70 ms (2026-11-01).
+
+## Audio
+
+- **The buffer is 4096 frames, the Brick's figure:** about 85 ms at 48 kHz,
+  rate control holding it near half. Measured 2026-10-01 through the desktop
+  port and dmix: 1,200 frames of Contra, nothing dropped, the queue between
+  131 and 2912.
+- **A USB DAC's open is retried once, 300 ms later.** A KTMicro adapter
+  refuses its first stream ("unable to start PCM stream", Broken pipe) and
+  takes the next, however long it has been plugged in (aplay, 0.4 s apart,
+  2026-11-07). Without the retry, the sound fell back to the speaker until
+  TortOS retried 5 s later.
+- **The volume windows match TortOS's** (its DECISIONS.md, Sound): the Pixel
+  2's, provisional on the ARC-S. Kept as attenuation from raw 255, as the
+  launcher's shared ladder arithmetic was written that way.
+
+## Input
+
+- **Buttons by the codes each cap sends**, measured with evtest on
+  2026-10-30: A, B, X, Y send EAST, SOUTH, NORTH, WEST (305, 304, 307, 308).
+- **Input nodes found in one pass, closing none:** each close waits out an RCU
+  grace period, 10 to 50 ms while the boot is busy; the old scan spent about
+  190 ms in close() (2026-10-02).
+- **Built-in devices matched by name too:** a GameSir pad plugged in at boot
+  took their places (2026-11-08).
+- **SDL's signal handlers are off:** SDL swallowed SIGTERM before diatom's own
+  handler saw it (2026-08-30).
+
+## NTSC look (32X, PC Engine)
+
+- **Tables are built while the game is paused.** snes_ntsc's take about 50
+  ms; built on the next frame, they stalled the paced loop until its catch-up
+  overflowed the audio (2026-11-11).
+
+## Rewind
+
+- **One capture per host turn, even in fast forward.** Each save cost Snes9x
+  about 1.5 ms; fast forward runs several frames a turn.
+- **Cost:** measured headless 2026-11-07, saving and coding at most about 2
+  ms a frame outside the PlayStation, whose 4.5 MB state is over the 2 MB
+  limit, so rewind is off there.
+
+## Cores
+
+- **Up to 16 resident cores,** each with its own option table: the ARC-S
+  ships more cores than upstream's 8.
