@@ -206,8 +206,9 @@ struct dm_ctl_elem_value {
 /* The windows the twenty levels spread over, as ATTENUATION from the
  * register's top: 0 is 255, 0 dB.
  *
- * Set by ear on 2026-10-02 with a game playing, the way the Brick's were; the
- * steps taken are in TortOS's src/device/pixel2.c. Speaker: level 20 on raw
+ * The Pixel 2's, set there by ear with a game playing, as the Brick's were (the
+ * steps taken are in TortOS's src/device/pixel2.c); the ARC-S's are still to
+ * be set. Speaker: level 20 on raw
  * 255, level 1 on raw 172, about 31 dB. Headphones (Apple EarPods): level 20
  * on raw 244, level 1 on raw 76, about 63 dB. The windows below are the ones
  * that land levels 1 and 20 exactly there with the rounding both sides share.
@@ -474,11 +475,11 @@ static void gain_apply(void)
 	gain_io(&v, 1);
 }
 
-/* ARC-S: the speaker, the headphones and HDMI each keep a level of their
- * own, so a plug going in or out, or the sound moving to HDMI or off it,
- * brings back the level that output was last left at. The one in use is in
- * its control, where the launcher and this read it at each handover, as on
- * the Pixel 2; all three are in LEVELS_FILE, in RAM, which the launcher
+/* ARC-S: the speaker, headphones, HDMI and a USB DAC each keep a level of
+ * their own, so a plug going in or out, or the sound moving to HDMI or off
+ * it, brings back the level that output was last left at. The one in use is
+ * in its control, where the launcher and this read it at each handover, as
+ * on the Pixel 2; all four are in LEVELS_FILE, in RAM, which the launcher
  * writes before a game and whoever owns input keeps up to date with every
  * change (TortOS's src/device/arcs.c writes and reads the same file, the
  * same way: change one, change the other). One line, "spk=N hp=N hdmi=N usb=N",
@@ -1051,13 +1052,16 @@ static void look_refresh(void)
 	free(mask);
 }
 
-/* An overlay in the RetroArch sense, a bezel or LCD grid over the game, panel only:
- * a PNG with alpha, drawn pixel for pixel from the top-left, as its grid is made
- * for exact pixels, between the game and the notices. Named bezel here as OVERLAY
- * is Diatom's timed notice. Step 1, for testing: chosen by /tmp/arcs-bezel, one line,
- * "x y w h opacity path": the game's rect on the panel, as the overlay's own
- * instructions give it (w 0: leave the rect alone; w -1: whole-number lines, below), its
- * opacity from 0 to 1, then the file. No file: none. */
+/* An overlay in the RetroArch sense, a bezel or LCD grid over the game: a PNG
+ * with alpha, between the game and the notices. Named bezel here as OVERLAY is
+ * Diatom's timed notice. The launcher writes one file per output,
+ * /tmp/arcs-bezel for the panel and /tmp/arcs-bezel-hdmi for HDMI, one line
+ * each: "x y w h opacity integer path". x y w h is the game's rect as the
+ * overlay asks (w 0: leave the rect alone; w -1: whole-number lines), on the
+ * 640x480 panel or in 1920x1080 pixels for HDMI whatever the mode; opacity is
+ * 0 to 1; integer 1 puts the game at the largest whole-number scale inside the
+ * rect. No file: no overlay. The panel's is drawn pixel for pixel, as its grid
+ * is made for exact pixels; HDMI's is scaled to the mode. */
 #define STB_IMAGE_STATIC
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_PNG
@@ -2562,9 +2566,9 @@ static int hdmi_pick(const drmModeModeInfo *m, int n)
 
 /* The connected connector, the CRTC driving it and its mode. ARC-S: HDMI when
  * a cable is in, as the launcher picks it, else the panel (DSI), whose
- * preferred mode is its only mode (480x640); taking a cable out or putting
- * one in later is not followed yet. Pass 0 takes only HDMI, pass 1 only DSI,
- * pass 2 anything. */
+ * preferred mode is its only mode (480x640). Called again by output_follow
+ * when the cable moves during a game. Pass 0 takes only HDMI, pass 1 only
+ * DSI, pass 2 anything. */
 static bool kms_find(void)
 {
 	drmModeRes *res = drmModeGetResources(g_drm_fd);
