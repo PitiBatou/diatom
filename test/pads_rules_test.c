@@ -207,6 +207,30 @@ int main(void)
 	status(s, sizeof s);
 	CHECK(!strncmp(s, "2\t1\t", 4), "player 1 held isn't written: %s", s);
 
+	/* Ext. Cont. Joins As: Player 2 */
+	CHECK(pads_rule_first("2\n") == 2 && pads_rule_first("1\n") == 1 && pads_rule_first("") == 1 &&
+	      pads_rule_first(NULL) == 1 && pads_rule_first("x") == 1, "the setting's file read");
+	fresh();
+	pads_rule_reset(claims, 2);
+	a = scan(DS4, "a4:ae:12:00:00:01", "Wireless Controller");
+	b = scan(LITE, "e4:17:d8:00:00:01", "8BitDo Lite 2");
+	CHECK(press(a) == 1, "Player 2: the first pad pressed is player 2");
+	CHECK(press(b) == 2, "the next player 3");
+	status(s, sizeof s);
+	CHECK(!strncmp(s, "2\t1\t", 4), "player 1, the device alone, isn't written: %s", s);
+	/* Changed back to Player 1: afresh, everyone presses again */
+	pads_rule_reset(claims, 1);
+	pads[a].player = pads[b].player = -1;
+	CHECK(press(b) == 0 && press(a) == 1, "Player 1 again: the first pressed joins player 1");
+	fresh();
+	pads_rule_reset(claims, 2);
+	c = scan(T3, "", "GameSir T3 Lite");
+	d = scan(DS4, "a4:ae:12:00:00:01", "Wireless Controller");
+	e = scan(DS4, "a4:ae:12:00:00:02", "Wireless Controller");
+	CHECK(press(c) == 1 && press(d) == 2 && press(e) == 3, "Player 2: three pads, players 2 to 4");
+	b = scan(LITE, "e4:17:d8:00:00:01", "8BitDo Lite 2");
+	CHECK(press(b) == -1, "a fourth pad: no player left");
+
 	/* Gone while paused: the menu showed it, nothing told on resume */
 	CHECK(!pads_rule_lost(1, true), "gone while paused, not told");
 	CHECK(!pads_rule_lost(-1, false), "an unclaimed pad gone, not told");

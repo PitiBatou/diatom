@@ -22,7 +22,8 @@
  * where the includer defines ARCS_PADS_CLAIM (diatom's port, which feeds the
  * game): the built-in controls are player 1; the first external pad pressed
  * joins player 1, so one person picks up any pad and plays; the next claims
- * player 2, then 3, then 4. A pad that goes keeps its player for the session,
+ * player 2, then 3, then 4. Or, set on the Controllers page (PADS_FIRST), the
+ * first pad is player 2, for a second person beside the one on the device. A pad that goes keeps its player for the session,
  * found again by its key when it comes back. Reassign forgets them all
  * and the pads claim again in the order pressed. Home or Guide on any pad is
  * MENU. The players are written to PADS_FILE, for the launcher's Controllers
@@ -73,6 +74,8 @@ static const uint16_t pads_code[P_N] = {
 /* Players whose controller went in a game, a number a line, for the launcher
  * to say so when the game stops for it (pads_take_lost) */
 #define PADS_LOST     "/tmp/arcs-pads-lost"
+/* Who the first external pad pressed joins as, 1 or 2 (pads_rule_first) */
+#define PADS_FIRST    "/tmp/arcs-pads-first"
 
 static struct {
 	SDL_GameController *pad[PADS_MAX];
@@ -90,6 +93,7 @@ static struct {
 	char                gone[PADS_KEY];            /* the last pad gone, for the launcher */
 	bool                on;
 	long                next_ms;  /* the next look for a new pad */
+	int                 first;    /* PADS_FIRST as last read, or 0: not yet */
 } g_pads;
 
 static long pads_now_ms(void)
@@ -192,6 +196,28 @@ static void pads_write(void)
 }
 
 #ifdef ARCS_PADS_CLAIM
+/* PADS_FIRST: at the first look, the claims begin by it; a change after,
+ * from the Controllers page, starts them afresh, every pad to press again */
+static void pads_first(void)
+{
+	char text[8] = "";
+	FILE *f = fopen(PADS_FIRST, "r");
+	int first, k;
+
+	if (f) {
+		if (!fgets(text, sizeof text, f)) text[0] = '\0';
+		fclose(f);
+	}
+	first = pads_rule_first(text);
+	if (first == g_pads.first) return;
+	if (g_pads.first)
+		fprintf(stderr, "pads: the first pad now joins as player %d; claims afresh\n", first);
+	g_pads.first = first;
+	pads_rule_reset(g_pads.claim, first);
+	for (k = 0; k < PADS_MAX; k++) g_pads.player[k] = -1;
+	pads_write();
+}
+
 /* The launcher's Reassign (PADS_ASSIGN; arcs_pads_rules.h has its rules) */
 static void pads_assign(FILE *f)
 {
@@ -423,6 +449,7 @@ static int pads_poll(struct input_event *out, int max)
 		{
 			FILE *f = fopen(PADS_ASSIGN, "r");
 
+			pads_first();
 			if (f) {
 				pads_assign(f);
 				fclose(f);

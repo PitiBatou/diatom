@@ -27,11 +27,17 @@
  *   /tmp/arcs-pads-lost    players whose pad went during play, "N\n" each.
  *                          Appended by diatom's port; read and removed by
  *                          TortOS when the game stops for it.
+ *   /tmp/arcs-pads-first   the player the first external pad pressed joins
+ *                          as, "1\n" or "2\n" (the Controllers page's "Ext.
+ *                          Cont. Joins As"). Written by TortOS
+ *                          at each launch and when the row changes; read by
+ *                          diatom's port at its first game and once a
+ *                          second after: a change starts the claims afresh.
  *
- * The first two are written whole to NAME.new and renamed over NAME, so a
- * reader never sees half a file. The third is appended a short line at a
- * time; a line appended between TortOS's read and its remove is lost, which
- * costs a "lost connection" line, never a player.
+ * All but the lost players are written whole to NAME.new and renamed over
+ * NAME, so a reader never sees half a file. The lost players are appended a
+ * short line at a time; a line appended between TortOS's read and its remove
+ * is lost, which costs a "lost connection" line, never a player.
  *
  * A pad's KEY: its SDL GUID, then "/" and the kernel's unique id where it has
  * one (a Bluetooth address, a USB serial; spaces made "_"), a space, its
@@ -111,6 +117,24 @@ static inline int pads_rule_claim(pads_claims c, const char *key)
 	if (p == PADS_PLAYERS) return -1;
 	snprintf(c[p], PADS_KEY, "%s", key);
 	return p;
+}
+
+/* The claims afresh, every pad to press again: at the first game, and when
+ * the Controllers page's "Ext. Cont. Joins As" changes. With
+ * first 2, player 1 is held for the built-in controls (they are always
+ * player 1), so the first pad pressed is player 2; with 1 (or anything
+ * else), it joins player 1 beside them. */
+static inline void pads_rule_reset(pads_claims c, int first)
+{
+	memset(c, 0, sizeof(pads_claims));
+	if (first == 2) snprintf(c[0], PADS_KEY, "%s", PADS_NOBODY);
+}
+
+/* /tmp/arcs-pads-first's contents: 2, or 1 for anything else (missing,
+ * unreadable) */
+static inline int pads_rule_first(const char *text)
+{
+	return text && atoi(text) == 2 ? 2 : 1;
 }
 
 /* Reassign, in three steps: begin forgets every claim; each line of
