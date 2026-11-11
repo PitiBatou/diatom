@@ -273,17 +273,12 @@ void diatom_port_audio_get(char *out, size_t cap);
 void     diatom_port_input_poll(void);
 uint32_t diatom_port_input_state(void);
 
-/* RikuGame: which of those bits come from an external controller, a
- * four-button pad (the RG ARC-S's USB and Bluetooth pads, port/arcs_pads.h).
- * The launcher's button map is laid out for the device's own buttons; these
- * bits skip it and reach the core as they are (the identity map), as a
- * four-button pad's do on the Brick. Weak: 0, none, on upstream's ports. */
+/* RikuGame: external player-1 button bits bypass the device-specific remap
+ * and use RetroPad identity mapping. Weak default: 0. */
 uint32_t diatom_port_input_state_ext(void);
 
-/* RikuGame: players 2 to 4 (player 1 to 3 here; player 0 is the two above), the
- * buttons of the external pads that claimed each (port/arcs_pads.h: press to
- * claim). Four-button pads, so by the identity map, as player 1's external bits.
- * Weak: 0, nobody, on upstream's ports. */
+/* RikuGame: identity-mapped buttons for players 2-4, indexed 1-3; player 0
+ * uses the player-1 paths above. Weak default: 0. */
 uint32_t diatom_port_input_state_player(int player);
 
 /* Called when a pause ends, before the next poll. While paused nothing polls,

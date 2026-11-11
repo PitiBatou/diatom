@@ -1,37 +1,9 @@
-/* Anbernic RG ARC-S port.
- *
- * port/pixel2.c, the GKD Pixel 2's, made over for the ARC-S: the same system
- * (plastron) and the same shape of panel, mounted the other way round. What
- * differs is marked where it is - the turn (to_clip), the buttons (keymap),
- * the sound card, found by name (mixer_open), the speaker and the headphones
- * each keeping a volume of their own (levels), and HDMI, picked over the
- * panel when a cable is in at start, as the launcher's src/device/arcs.c
- * picks it, in a 4:3 frame of the mode (kms_find, hdmi_pick, target_set).
- * Measurements quoted from the Pixel 2 are marked as
- * its; the ARC-S's volume windows and backlight rungs are still the Pixel's.
- *
- * The ARC-S is an RK3566 with a Mali-G52 and a 640x480 panel that is
- * physically 480x640 portrait, mounted turned. Its system is plastron:
- * mainline Linux, Mesa's Panfrost, SDL2 with ALSA, no udev, no fbdev.
- *
- * Presentation is OpenGL ES 3 on a GBM surface, page-flipped through KMS by a
- * thread of its own. present() copies the core's frame into a latest-wins
- * mailbox and returns; the thread uploads it as a texture, draws it scaled and
- * turned in one quad, and flips at the panel's rate. That is the Brick's flip
- * thread with the blit moved to the GPU, because the CPU blit measured 7.7 ms
- * a frame here against a SNES core that already takes 10.5.
- *
- * The panel's orientation never leaves this file: the surface is reported as
- * 640x480, and the turn is in the quad's vertices.
- *
- * The display is shared with the launcher by DRM master, held only between the
- * first present after a stop and the end of the next present_stop.
- *
- * SDL2 provides audio and the clock only. Buttons are read straight from the
- * kernel's input devices, found by what they report.
- *
- * This file does not include libretro.h and must never need to.
- */
+/* ARC-S port for plastron: GLES3/GBM/KMS presentation, SDL audio and
+ * controller support, and evdev built-in input. A latest-wins mailbox feeds a
+ * dedicated display thread. Keep the host surface at 640x480; rotate
+ * clockwise on the panel or fit HDMI's 4:3 frame. Hold DRM master only while
+ * presenting. Volume/backlight calibration is inherited from Pixel 2. Keep
+ * libretro dependencies outside this port. */
 #include <SDL.h>
 
 #include <EGL/egl.h>
@@ -64,10 +36,8 @@
 #include "arcs_pads.h"      /* RikuGame: external controllers */
 
 #define AUDIO_RATE 48000
-/* Capacity in FRAMES, the Brick's figure: 4096 at 48 kHz is about 85 ms, with
- * rate control holding it near half. Measured here 2026-10-01 through the
- * desktop port and the system's dmix: 1,200 frames of Contra, nothing dropped,
- * the queue between 131 and 2912. */
+/* Audio capacity is 4096 frames (about 85 ms at 48 kHz); rate control targets
+ * approximately half capacity. */
 #define AUDIO_BUFFER_FRAMES 4096
 #define AUDIO_FRAME_BYTES   (2 * (int)sizeof(int16_t))
 
@@ -88,11 +58,8 @@ static EGLContext g_egl_context = EGL_NO_CONTEXT;
 static EGLSurface g_egl_surface = EGL_NO_SURFACE;
 static EGLConfig  g_egl_config;     /* kept for a new surface when the cable moves */
 
-/* The panel in its own terms, and the surface as the host sees it. On this
- * device the panel is 480x640 and the surface 640x480; g_turned says the two
- * differ. On HDMI "the panel" is the HDMI mode, unturned, and the surface
- * stays the panel's 640x480, so a game is laid out exactly as on the panel and
- * scaled up in the same quad. */
+/* The host surface stays 640x480. Output dimensions describe the portrait
+ * panel or HDMI mode; g_turned selects panel rotation. */
 static int  g_panel_w, g_panel_h;
 static int  g_surface_w, g_surface_h;
 static bool g_turned;
@@ -106,16 +73,14 @@ bool diatom_port_set_rotation(unsigned quarter_turns)
 }
 static bool g_on_hdmi;
 
-/* Where the surface lands on the target being drawn, unturned (target_set):
- * all of it, unless the target is wider or taller than the surface's 4:3 -
- * HDMI, 960x720 in the middle of 1280x720. */
+/* Fit the 4:3 surface inside the current target, centered when aspect ratios
+ * differ. */
 static float g_pic_x, g_pic_y, g_pic_w, g_pic_h;
 static int   g_target_w, g_target_h;
 
-/* Frames handed over by present(). Three, with the Brick's roles: front is
- * the last one drawn (kept for a capture), inflight is being drawn now,
- * pending is published and waiting. present() writes into whichever holds no
- * role and steals pending when all three are taken. Latest wins. */
+/* Three frame roles: front is retained for capture, inflight is rendering,
+ * pending awaits display. Reuse a free slot or replace pending; latest frame
+ * wins. */
 #define MAILBOX_FRAMES 3
 typedef struct {
 	uint8_t      *pixels;
@@ -154,9 +119,8 @@ static diatom_pixfmt g_tex_fmt;
 
 /* ---------- the overlay and the level bar ----------------------------------- */
 
-/* The overlay from diatom_port_overlay: a borrowed pointer, not a copy (see
- * diatom_port.h). The thread uploads it under g_mx, and the host's next call
- * takes g_mx first, so the buffer is never read after the host lets go of it. */
+/* Borrow the host overlay buffer. Upload under g_mx; replacement acquires the
+ * same lock so the host can release the old buffer safely. */
 static const uint8_t *g_ov;
 static int            g_ov_w, g_ov_h;
 static uint64_t       g_ov_until;
@@ -168,16 +132,9 @@ static bool     g_lowbat, g_lowbat_blink;   /* the low-battery disc; under g_mx 
 
 /* ---------- levels ---------------------------------------------------------- */
 
-/* Output gain, by ioctl on the RK817's control device, with the kernel's struct
- * vendored the way the Brick port does it (see port/brick.c for why a raw
- * ioctl and not alsa-lib). The RK817's "Master Playback Volume" is 0-255, two
- * channels, and not inverted: 255 is 0 dB, 0 is -95 dB, 0.375 dB a step (read
- * with amixer on the ARC-S, 2026-10-30). It has no switch; speaker or
- * headphones is the "Internal Speakers Switch", which the system's jackswitch
- * daemon drives, not us.
- *
- * The RK817 is card 1 here, not 0: the HDMI output is card 0. Found by its
- * name (mixer_open). */
+/* Discover RK817 by name and access its mixer by ioctl. Master Playback
+ * Volume is non-inverted raw 0-255 (0 dB at 255); jackswitch controls
+ * speaker/headphone selection. */
 struct dm_ctl_elem_id {
 	unsigned int numid; int iface; unsigned int device, subdevice;
 	unsigned char name[44]; unsigned int index;
@@ -222,29 +179,24 @@ struct dm_ctl_elem_value {
  * same numbers and the same rounding on both sides, for the reason brick.c
  * gives: a level that crosses the socket has to mean the same thing on both.
  * Change one, change the other. */
-/* ARC-S: the Pixel 2's windows for now, a starting guess; to be set by ear
- * here, the speaker's above all, as its amplifier is fed from the headphone
- * outputs. TortOS's src/device/arcs.c holds the same numbers. */
+/* ARC-S inherits Pixel 2 volume windows provisionally; verify on this
+ * hardware and update TortOS's matching values together. */
 #define GAIN_RAW_MAX    255
 #define SPK_ATT_TOP     0
 #define SPK_ATT_BOTTOM  87
 #define HP_ATT_TOP      11
 #define HP_ATT_BOTTOM   188
 
-/* A USB-C DAC's volume (OTG host support, 2026-11-07): "USB Playback Volume"
- * on the RK817's card, a software one in front of the DAC in plastron's ALSA
- * config (its pcm.usb), as on the Pixel 2; the launcher adds it at start and
- * turns the DAC's own to full (TortOS's src/device/arcs.c). The headphones'
- * window, as the Pixel 2's. Change one, change the other. */
+/* USB Playback Volume is a launcher-created RK817-card software control ahead
+ * of pcm.usb. Use the shared headphone window; the DAC's hardware gain stays
+ * at full. */
 #define USB_CTL         "USB Playback Volume"
 #define USB_ATT_TOP     11
 #define USB_ATT_BOTTOM  188
 
-/* HDMI's volume is a software one, "HDMI Playback Volume" on the RK817's card,
- * in front of the HDMI output in plastron's ALSA config (its pcm.hdmi); the
- * launcher adds it at start (TortOS's src/device/arcs.c, hdmi_volume_create).
- * The same 0-255 at 0.375 dB a step, and the same window: a starting guess,
- * level 20 at 0 dB, level 1 at -40 dB. Change one, change the other. */
+/* HDMI Playback Volume is a launcher-created software control ahead of
+ * pcm.hdmi. Its provisional window spans 0 to -40 dB; keep launcher and port
+ * values aligned. */
 #define HDMI_CTL        "HDMI Playback Volume"
 #define HDMI_ATT_TOP    0
 #define HDMI_ATT_BOTTOM 107
@@ -253,16 +205,10 @@ static bool g_muted;                /* the launcher's */
 static int  g_mixer_fd = -1;
 static int  g_level = -1;           /* the position last read or written; -1 none */
 
-/* Backlight, /sys/class/backlight/backlight, 0-255, 0 is off. The same rungs
- * as TortOS's src/device/pixel2.c, which says how they were found: the device
- * tree's brightness-levels table sends 1 to 17 all to the same output, so the
- * Brick's rungs (2, 4, 8, 16) were four steps of one brightness. 17 is the
- * floor, and the panel went black below it (checked by eye 2026-10-02 on the
- * PWM directly); the rungs are equal ratios from there to 255, since
- * brightness is perceived in ratios (spike 2026-08-26). */
-/* ARC-S: the same path and the Pixel's rungs for now, not yet checked by eye
- * on this panel (whose levels are linear, ROCKNIX's patch 0015). TortOS's
- * src/device/arcs.c holds the same rungs. */
+/* Backlight uses /sys/class/backlight/backlight, range 0-255. The inherited
+ * Pixel 2 ladder starts at 17 and uses geometric steps. */
+/* ARC-S has linear kernel brightness levels. Verify the inherited
+ * floor/ladder on this panel and keep TortOS's ladder identical. */
 #define BACKLIGHT "/sys/class/backlight/backlight/brightness"
 #define BACKLIGHT_POWER "/sys/class/backlight/backlight/bl_power"
 static const unsigned char bright_ladder[] = {
@@ -284,20 +230,9 @@ static uint32_t g_ext;              /* RikuGame: external pads' buttons (arcs_pa
 static bool     g_ext_on;           /* their look begun, at the first game */
 static bool     g_input_debug;
 
-/* Kernel code -> Diatom button.
- *
- * The codes are the device tree's (mainline's rk3566-anbernic-rg-arc.dtsi
- * with ROCKNIX's patch 0005), and the labels are MEASURED: each key pressed
- * with evtest on 2026-10-30. The caps marked A, B, X, Y send EAST, SOUTH,
- * NORTH, WEST (305, 304, 307, 308; the device tree's own node labels have A
- * and B the other way round). Mapped by the label on the cap, as on the
- * Pixel 2, so the cap marked A is the game's A. C (306) and Z (309), the
- * ARC's third column, are Diatom's C and Z, R3 and L3 to a core unless the
- * launcher's map for the system puts them elsewhere (TortOS's
- * src/device/arcs.c holds those maps, per system and core: a game gets its
- * own pad's layout, not the labels). The d-pad is four
- * keys, L2 and R2 are real keys, and MODE (BTN_MODE, which the system's
- * adc-keys reads and hands to the joypad's device) is MENU. */
+/* Use measured cap labels: A/B/X/Y = 305/304/307/308, C/Z = 306/309. C/Z
+ * default to R3/L3 unless remapped. MODE is host MENU; console layouts are
+ * supplied by the launcher. */
 static const struct { int code; int btn; } keymap[] = {
 	{ BTN_DPAD_UP,    DIATOM_BTN_UP },    { BTN_DPAD_DOWN,  DIATOM_BTN_DOWN },
 	{ BTN_DPAD_LEFT,  DIATOM_BTN_LEFT },  { BTN_DPAD_RIGHT, DIATOM_BTN_RIGHT },
@@ -331,16 +266,9 @@ static void port_logf(diatom_log_level lvl, const char *fmt, ...)
 
 /* ==================== levels ================================================ */
 
-/* The gamepad, the volume keys and the headphone jack, found by what each
- * reports, not by number - there is no udev here, and enumeration order is not
- * a promise.
- *
- * In one pass, keeping the nodes it wants and closing only the rest (the power
- * key, which the launcher watches). Closing an evdev descriptor waits out an
- * RCU grace period in the kernel (evdev_detach_client), 10 to 50 ms each on
- * this device while the boot is busy; TortOS's scan of the same kind spent
- * about 190 ms of its startup in close(), measured 2026-10-02, and this port's
- * scan was the same shape - one per device, closing everything passed over. */
+/* Scan input nodes once, retaining matches by identity rather than event
+ * number. Avoid repeated evdev closes on the startup path; the launcher
+ * handles the power key. */
 static void input_scan(void)
 {
 	unsigned long keys[NLONGS(KEY_MAX)], sw[NLONGS(SW_MAX)];
@@ -357,9 +285,8 @@ static void input_scan(void)
 		memset(sw, 0, sizeof sw);
 		ioctl(fd, EVIOCGBIT(EV_KEY, sizeof keys), keys);
 		ioctl(fd, EVIOCGBIT(EV_SW, sizeof sw), sw);
-		/* RikuGame: the device's own by name as well: an external pad has a
-		 * South button and its keyboard half volume keys, and one plugged in
-		 * at boot can come first (2026-11-08, a GameSir took their places) */
+		/* RikuGame: identify built-in inputs by name so an external
+		 * controller cannot occupy their slots. */
 		memset(name, 0, sizeof name);
 		ioctl(fd, EVIOCGNAME(sizeof name - 1), name);
 		if      (g_pad_fd < 0  && BIT_IS_SET(keys, BTN_SOUTH) &&
@@ -393,9 +320,8 @@ static int jack_present(void)
 	return BIT_IS_SET(bits, SW_HEADPHONE_INSERT) ? 1 : 0;
 }
 
-/* ARC-S: the output whose level is in use: a DAC when the launcher sent this
- * its "usb" device, the headphones when a plug is in, HDMI when it sent
- * "hdmi", else the speaker. */
+/* Select the requested USB output first, then wired headphones, requested
+ * HDMI, or speaker. */
 enum { OUT_SPK, OUT_HP, OUT_HDMI, OUT_USB, OUT_N };
 
 static int out_now(void)
@@ -514,10 +440,8 @@ static void levels_file_put(int out, int level)
 	fclose(f);
 }
 
-/* When the plug goes in or out, or the sound moves to HDMI or off it: the
- * level just used is kept for the output it was on, and the new output's
- * comes back, or, never set, the same level carries over. Whoever pumps
- * input owns the level, as on the Brick. */
+/* Save the departing output's level and restore the destination's; an unset
+ * destination inherits the current level. */
 static void gain_jack_poll(void)
 {
 	int now = out_now(), lv[OUT_N], back;
@@ -612,13 +536,9 @@ static const char *PLAIN_SHADER =
 	"out vec4 o_color;\n"
 	"void main() { o_color = panel(texture(u_tex, v_src / u_size)); }\n";
 
-/* Sharp-bilinear, brick.c's build_map in a shader: the bilinear weight,
- * steepened by the scale so the blend spans one destination pixel. Interior
- * pixels sample a texel centre exactly; only the pixel straddling a source
- * boundary mixes. At an integer factor every weight is 0 or 1, so it equals
- * nearest. The edges need no clamp of their own: CLAMP_TO_EDGE blends the
- * border texel with itself, which is brick.c's clamp. UNVERIFIED against
- * brick.c's output until a capture comparison. */
+/* Scale bilinear weights so blending spans one destination pixel. Integer
+ * scaling reduces to nearest sampling; CLAMP_TO_EDGE handles borders. Pixel
+ * equivalence with brick.c remains unverified. */
 static const char *SHARP_SHADER =
 	"#version 300 es\n"
 	"precision highp float;\n"
@@ -686,13 +606,9 @@ static GLuint link_program(const char *fragment)
 	return p;
 }
 
-/* A rect in SURFACE coordinates (landscape, y down) to clip space on the
- * target being drawn. On glass the panel is portrait and the picture turns
- * 90 degrees clockwise: the ARC-S's panel is mounted the other way round from
- * the Pixel 2's (its device tree says rotation = <90>, the Pixel's <270>), so
- * the Pixel's turn mirrored. Landscape (x, y) lands on portrait (H - y, x).
- * Still to be checked by eye with a marker drawn top-left, as the Pixel's
- * was. For a capture the target is the surface itself and nothing turns. */
+/* Map landscape surface coordinates to clockwise panel rotation: (x,y) ->
+ * (H-y,x). Captures remain unrotated. Visual orientation verification is
+ * still recorded as pending. */
 static void to_clip(float x, float y, bool turned, float *out)
 {
 	if (turned) {
@@ -776,9 +692,8 @@ static void solid(float x, float y, float w, float h,
 	draw_quad(x, y, w, h, 0, 0, turned);
 }
 
-/* Upload a mailbox frame into the frame texture. RGB565 goes up as is;
- * XRGB8888 goes up as bytes and the texture's swizzle puts B and R back and
- * pins alpha, so no shader needs to know which format it is drawing. */
+/* Upload RGB565 directly; swizzle XRGB8888 channels and force opaque alpha in
+ * the texture so shaders see one format. */
 static void upload_frame(const mailbox_frame *f)
 {
 	size_t bpp = (f->fmt == DIATOM_PIX_RGB565) ? 2 : 4;
@@ -815,10 +730,8 @@ static void upload_frame(const mailbox_frame *f)
 	glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
 }
 
-/* The level bar, the Brick's design so it reads the same on both devices and
- * on the shelf: a scrim across the top of the surface with a 6 px bar in it,
- * in the launcher's two colors. Blended, so "halve what is there" is black at
- * half alpha. */
+/* Draw the launcher-style level OSD: translucent top scrim with a 6-pixel
+ * bar. */
 static void draw_level_bar(int kind, int level, int max, bool turned)
 {
 	const float pad = 3, bar = 6, W = (float)g_surface_w;
@@ -834,9 +747,8 @@ static void draw_level_bar(int kind, int level, int max, bool turned)
 		solid(fill, pad, W - fill, bar, 60 / 255.f, 62 / 255.f, 72 / 255.f, 1, turned);
 }
 
-/* The low-battery disc: the launcher's, in its place and color, as horizontal
- * spans so it matches TortOS's draw_low_battery_dot to the pixel: radius 9,
- * centered 34 px from the top and right edges of the surface. */
+/* Match the launcher's battery dot: radius 9, centered 34 pixels from the
+ * top/right edges. */
 static void draw_low_battery(bool turned)
 {
 	const int r = 9, cx = g_surface_w - 34, cy = 34;
@@ -854,15 +766,9 @@ static void draw_low_battery(bool turned)
 	}
 }
 
-/* The panel's color matrix, from plastron's /etc/panel-color: nine numbers,
- * row by row, lines starting with # skipped. Beside the Brick Hammer the
- * Pixel's panel shows greens yellow - its green has no blue in it where the
- * Brick's has some - and a curve per channel (the splash's gamma table) can't
- * add blue to a pixel that has none; a matrix can. Tuned by eye 2026-10-07:
- * blue gains a tenth of green, in linear light. Read once, at start; no file,
- * no matrix, and the shaders skip the math. Measured that day with the GPU's
- * work in the timing: 8.69 ms a frame with it, 8.86 without, the same within
- * the noise, as the turn to the panel is already a pass of its own. */
+/* Read a row-major 3x3 linear-light color matrix from /etc/panel-color at
+ * startup, ignoring # lines. Without a file, skip correction. Calibration
+ * provenance belongs in hardware notes. */
 #define MATRIX_PATH "/etc/panel-color"
 static float g_matrix[9];
 static bool  g_matrix_on;
@@ -903,12 +809,9 @@ static GLuint look_program(diatom_filter filter)
 	return filter == DIATOM_FILTER_SHARP ? g_prog_sharp : g_prog_plain;
 }
 
-/* A shader from a file, for trying shaders: LOOKS_DIR/<name>.glsl, a single-pass
- * RetroArch GLSL shader (VERTEX and FRAGMENT in one file), after a first line
- * "//look linear|nearest [mask]" (the workspace's workbench/looks/arcs-looks.py makes these),
- * with <name>.mask its MASK texture. GLES 3 first, then GLES 2, as older ones
- * are written for it. gl_FragCoord is turned to landscape for them, as a mask
- * or a scanline by it would otherwise run the wrong way on the panel. */
+/* Load LOOKS_DIR/<name>.glsl: combined RetroArch vertex/fragment source with
+ * a //look sampling header and optional <name>.mask texture. Try GLES3 then
+ * GLES2; transform fragment coordinates to landscape. */
 #define LOOKS_DIR "/mnt/SDCARD/.userdata/arcs/looks"
 #define LOOK_NAME_MAX 48
 
@@ -1207,9 +1110,9 @@ static void draw_scene(const mailbox_frame *f, bool overlay_live, bool osd_live,
 			dst.w = g_bezel_rw;
 			dst.h = g_bezel_rh;
 		} else if (g_bezel_tex && g_bezel_rw < 0 && f->h > 0) {
-			/* A CRT overlay's lines are 2 panel rows each, so a game's must be too: a
-			 * whole number of rows a line, full width, centred on an even row, whatever
-			 * height the game runs at. 243 lines is let through at 2 and clipped. */
+			/* For CRT bezels, scale each source line to whole
+			 * output rows and center on an even row. Allow
+			 * 243-line content at 2x with clipping. */
 			int rows = (g_surface_h + 8) / f->h;
 
 			if (rows < 1) rows = 1;
@@ -1307,9 +1210,8 @@ static void draw_scene(const mailbox_frame *f, bool overlay_live, bool osd_live,
 	                 from_file ? 1.0f : (float)f->w, from_file ? 1.0f : (float)f->h,
 	                 turned, game_turns);
 
-	/* Alpha in the target stays 1 whatever is blended over it: the scanout
-	 * format carries alpha, and this display controller is not trusted to
-	 * ignore it (the Brick's composited per pixel - see brick.c, g_opaque). */
+	/* Keep target alpha at 1 during blending; the scanout controller may
+	 * composite it. */
 	glEnable(GL_BLEND);
 	glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
 	if (hdmi_bezel) {
@@ -1372,9 +1274,8 @@ static void bo_destroyed(struct gbm_bo *bo, void *data)
 	if (fb) drmModeRmFB(gbm_device_get_fd(gbm_bo_get_device(bo)), fb);
 }
 
-/* The framebuffer for a GBM buffer, made once and kept with it. ARGB8888,
- * because a page flip cannot change format and the launcher's SDL scans out
- * ARGB8888 (measured as EINVAL otherwise). */
+/* Cache one ARGB8888 framebuffer per GBM buffer to match the launcher's
+ * scanout format; page flips cannot change format. */
 static uint32_t bo_fb(struct gbm_bo *bo)
 {
 	uint32_t fb = (uint32_t)(uintptr_t)gbm_bo_get_user_data(bo);
@@ -1392,10 +1293,8 @@ static uint32_t bo_fb(struct gbm_bo *bo)
 	return fb;
 }
 
-/* Take the display, if it is not ours already, and find out whether anything
- * is scanning out. With the launcher or the boot splash in front, the CRTC is
- * lit and a flip is all it takes; standalone, nothing is, and the first frame
- * sets the mode. */
+/* Acquire DRM master and inspect the active CRTC. Flip into an existing mode;
+ * mode-set the first standalone frame. */
 static long long mode_mhz(const drmModeModeInfo *m);   /* RikuGame */
 
 static bool take_display(void)
@@ -1430,9 +1329,8 @@ static void give_display(void)
 	g_have_master = false;
 }
 
-/* How frames met the screen, for the end of a game's log. The game runs on its own
- * clock and hands frames over without waiting, so where the two rates differ a frame is
- * now and then replaced before it is shown, or a refresh goes by with no new one. */
+/* Log displayed/replaced frames and repeated refreshes to distinguish game
+ * cadence from display cadence. */
 static uint64_t g_stat_shown, g_stat_replaced, g_stat_repeats, g_stat_gaps;
 static uint64_t g_stat_draw_us, g_stat_draw_max_us, g_stat_draws;
 static unsigned g_stat_seq;
@@ -1497,20 +1395,15 @@ static void show_frame(void)
 		g_crtc_lit = true;
 		done = true;
 	} else {
-		/* The previous owner's last frame may still be queued, and the
-		 * flip comes back busy until it lands: measured every time, one
-		 * refresh. Wait a refresh and retry, a few times at most. */
+		/* If the previous owner's flip is pending, wait a refresh and
+		 * retry a bounded number of times. */
 		while ((ret = drmModePageFlip(g_drm_fd, g_crtc_id, fb,
 		                              DRM_MODE_PAGE_FLIP_EVENT, &done)) != 0 &&
 		       errno == EBUSY && tries++ < 5)
 			wait_vblank();
-		/* What is lit is in another format, and a flip cannot change it:
-		 * the boot splash's frame is XRGB8888, and a game resumed at boot
-		 * comes before the launcher has put up anything of its own. Every
-		 * flip came back EINVAL until the launcher drew its resume menu,
-		 * 8 to 11 frames, seen 2026-10-27 on the Pixel 2 and in a player's
-		 * logs. A mode-set can change it, as the standalone path's does,
-		 * and after it the frames flip as usual. */
+		/* On format-related EINVAL, mode-set our framebuffer; page
+		 * flips cannot replace the splash's incompatible scanout
+		 * format. */
 		flip_err = errno;
 		if (ret != 0 && flip_err == EINVAL &&
 		    drmModeSetCrtc(g_drm_fd, g_crtc_id, fb, 0, 0, &g_connector_id, 1,
@@ -1638,9 +1531,8 @@ static void gl_stop(void)
 	g_egl_display = EGL_NO_DISPLAY;
 }
 
-/* A capture: the front frame drawn again, unturned, into an offscreen target
- * the size of the surface, and read back. What the host asked for is the
- * picture as the player sees it, which is landscape. */
+/* Render the retained front frame into an unrotated offscreen surface for
+ * landscape capture. */
 static bool capture_front(int front, const char *path)
 {
 	GLuint fbo, rb;
@@ -1704,14 +1596,12 @@ static bool capture_front(int front, const char *path)
 
 /* ==================== following the cable ==================================== */
 
-/* ARC-S: an HDMI cable put in or taken out during a game moves the picture,
- * here, while the launcher waits (TortOS's src/device/arcs.c does the same at
- * the shelf and in its menus, by the same readings and the same rule). */
+/* Follow HDMI hotplug during gameplay; TortOS owns the equivalent handling on
+ * launcher screens. */
 static bool kms_find(void);
 
-/* The HDMI connector's state as the kernel last found it: re-detected by
- * dw-hdmi's hot-plug interrupt, read without probing the TV (1000 reads took
- * 70 ms on the device). 1 connected, 0 not, -1 no such connector. */
+/* Read cached HDMI state without probing: 1 connected, 0 disconnected, -1
+ * unavailable. */
 static int hdmi_status(void)
 {
 	char buf[16] = { 0 };
@@ -1725,10 +1615,8 @@ static int hdmi_status(void)
 	return !strncmp(buf, "connected", 9);
 }
 
-/* The cable once a reading has held for a second, as a plug bounces; the
- * launcher's hdmi_cable. A reading after a second or more without one (a
- * game starting after the shelf) is taken as it is: the cable has had time
- * to settle, and the game should not start on the old screen. */
+/* Debounce cable changes for one second; accept the reading immediately after
+ * a polling gap of at least a second. */
 static int hdmi_cable(void)
 {
 	static int stable = -2, cand = -2;
@@ -1772,12 +1660,9 @@ static bool output_settings_stale(void)
 	return was >= 0 && was != (g_on_hdmi ? 1 : 0);
 }
 
-/* The output again, for the cable as it now is: the surfaces made anew on
- * the same context (shaders and textures stay), the connector, CRTC and mode
- * found by kms_find's rule, and the next frame sets the mode. The surface the
- * host sees stays 640x480, so the core never knows. The panel's light follows:
- * dark on HDMI, lit at its level off it (the brightness is not touched).
- * Looked at a few times a second, before a frame is drawn. */
+/* On output change, recreate EGL/GBM surfaces while preserving the context,
+ * shaders and textures. Keep the host surface 640x480, mode-set on the next
+ * frame and restore panel backlight when leaving HDMI. */
 static void output_follow(void)
 {
 	static uint64_t last;
@@ -2090,9 +1975,9 @@ void diatom_port_present_stop(diatom_park park)
 		pthread_mutex_unlock(&g_mx);
 		drain();
 	}
-	/* KEEP leaves the last frame on glass, and the buffer behind it stays
-	 * allocated: removing a framebuffer that is on glass blanks the panel.
-	 * The launcher's first flip replaces it. */
+	/* KEEP retains the displayed framebuffer and its backing buffer until
+	 * the launcher replaces it; removing active scanout would blank the
+	 * panel. */
 	give_display();
 }
 
@@ -2134,11 +2019,8 @@ bool diatom_port_audio_set(const char *name, char *actual, size_t cap)
 		return true;
 	}
 	ok = audio_open(name);
-	/* RikuGame: a USB DAC refuses its first stream (dmix's "unable to start
-	 * PCM stream", Broken pipe) and takes the next, however long it has been
-	 * plugged in (KTMicro, 2026-11-07, measured with aplay: 0.4 s apart).
-	 * Once more, 300 ms on, rather than the speaker and TortOS's retry 5 s
-	 * later */
+	/* RikuGame: retry USB stream startup once after 300 ms; some DACs
+	 * reject the first attempt even after enumeration settles. */
 	if (!ok && name && !strcmp(name, "usb")) {
 		SDL_Delay(300);
 		ok = audio_open(name);
@@ -2154,13 +2036,8 @@ bool diatom_port_audio_set(const char *name, char *actual, size_t cap)
 	return ok;
 }
 
-/* Not at init: see diatom_port_audio_start in diatom_port.h. NOT fatal when
- * it fails. A port that cannot open a sound device can still put pixels where
- * the device wants them, and silence costs far less than no emulator: the
- * write path drops, and the host configures the session with capacity 0, which
- * turns dynamic rate control off rather than leaving it correcting for a
- * buffer that does not exist. Tried again at the next start, which costs
- * nothing when it fails. */
+/* Open audio at session start. Failure is nonfatal: drop samples, report zero
+ * capacity to disable rate control and retry at the next start. */
 bool diatom_port_audio_start(void)
 {
 	if (g_audio) return true;
@@ -2207,9 +2084,8 @@ size_t diatom_port_audio_queued(void)
 
 /* ---------- input ----------------------------------------------------------- */
 
-/* The pad's keys as they are right now, for a start or after the kernel
- * dropped events (SYN_DROPPED): the held-at-entry rule needs to know about a
- * key that was already down. */
+/* Resync held buttons at entry and after SYN_DROPPED so already-held keys do
+ * not become new presses. */
 static void pad_resync(void)
 {
 	unsigned long keys[NLONGS(KEY_MAX)];
@@ -2235,13 +2111,9 @@ static void input_open(void)
 	pad_resync();
 }
 
-/* The two volume keys, as level keys. What a key is, volume or brightness under
- * MENU, is settled when it goes down and kept while it is held, as TortOS keeps
- * it, so letting go of MENU mid-hold does not turn brightness into volume. A
- * press is latched until the host has read it, so a tap between two frames
- * counts; a key the events say is held is checked against the kernel, so a
- * release this port never saw cannot leave the host repeating. The stepping
- * and the repeat are the host's. */
+/* Latch each volume key's volume/brightness role at key-down until release.
+ * Preserve short taps until read and verify held state against the kernel;
+ * the host owns stepping/repeat. */
 static const int level_codes[2] = { KEY_VOLUMEUP, KEY_VOLUMEDOWN };
 static struct {
 	bool down;           /* held, by the events */
@@ -2274,10 +2146,8 @@ void diatom_port_input_poll(void)
 		}
 	}
 
-	/* The volume keys are level keys, never reported as buttons and never
-	 * sent to a core. With MENU held they are brightness instead, the
-	 * Pixel 2's only way to it; the host sees the level move and treats
-	 * MENU's release as the end of a chord. */
+	/* Volume keys are host levels, never core buttons. MENU changes their
+	 * role to brightness and marks the interaction as a chord. */
 	while (g_keys_fd >= 0 && (n = read(g_keys_fd, ev, sizeof ev)) > 0) {
 		for (i = 0; i < (size_t)n / sizeof ev[0]; i++) {
 			int key;
@@ -2298,11 +2168,9 @@ void diatom_port_input_poll(void)
 		}
 	}
 
-	/* RikuGame: external pads, as player 1 beside the built-in controls
-	 * (arcs_pads.h). Begun at the first game, not at diatom's start: SDL's
-	 * look at every input node costs a close each, 10 to 50 ms while the
-	 * boot is busy (input_scan). Their own bits, so the built-in pad's
-	 * resync never clears what a pad holds. */
+	/* RikuGame: initialize external controllers at the first game to
+	 * avoid startup scanning cost. Keep their held bits separate from
+	 * built-in input resync. */
 	if (!g_ext_on) {
 		g_ext_on = true;
 		pads_init(NULL);
@@ -2321,9 +2189,8 @@ void diatom_port_input_poll(void)
 				if (pe[j].value) g_ext |=  DIATOM_BIT(keymap[k].btn);
 				else             g_ext &= ~DIATOM_BIT(keymap[k].btn);
 			}
-		/* A player's pad went (Bluetooth asleep, a cable out): MENU, pressed
-		 * one frame and let go the next, as a tap opens the launcher's menu,
-		 * which says whose (arcs_pads.h, PADS_LOST) */
+		/* On a claimed controller's loss, synthesize a one-frame MENU
+		 * tap and publish the player in PADS_LOST. */
 		/* Not when MENU is held: letting go of it opens the menu already */
 		if (pads_take_lost() && !menu_held) tap = 2;
 		/* RikuGame: the screen moved (output_follow) and the launcher's
@@ -2411,9 +2278,8 @@ int diatom_port_level_read(diatom_level_kind kind)
 
 	switch (kind) {
 	case DIATOM_LEVEL_VOLUME:
-		/* Kept as well as returned: the mute and the jack re-apply act on
-		 * the level the hardware is at, read here the first frame after a
-		 * handover, before any press writes one. */
+		/* After handover, read and retain hardware volume before any
+		 * key write so mute/output refresh uses the actual level. */
 		if (gain_io(&v, 0) < 0) return -1;
 		g_level = raw_to_level((int)v);
 		return g_level;
@@ -2445,9 +2311,8 @@ void diatom_port_level_write(diatom_level_kind kind, int pos)
 	}
 }
 
-/* The volume changed under the host when a plug went in or out and the
- * other output's level came back (gain_jack_poll): the host's levels.c then
- * reads it afresh, steps from it, and tells the launcher. */
+/* Notify host levels when an output switch restores another volume so the
+ * next step and launcher event use the refreshed value. */
 bool diatom_port_level_moved(diatom_level_kind kind)
 {
 	if (kind != DIATOM_LEVEL_VOLUME || !g_level_moved) return false;
@@ -2517,12 +2382,8 @@ void diatom_port_fast_clock(bool on)
 
 /* ---------- lifecycle ------------------------------------------------------- */
 
-/* ARC-S: the HDMI mode, by the launcher's rule (src/device/arcs.c, hdmi_pick
- * there): the two must agree, or these frames would not fit the mode the
- * shelf left lit. The size in the device's userdata file hdmi-mode (one line
- * such as 1920x1080), then 1280x720, then 1920x1080, then the TV's preferred
- * mode, then its first; progressive only, and of several at a size the one
- * closest to 60 Hz. */
+/* Match TortOS's HDMI selection: requested size, 720p, 1080p, preferred, then
+ * first; require progressive scan and prefer timing nearest 60 Hz. */
 #define HDMI_MODE_FILE "/mnt/SDCARD/.userdata/arcs/hdmi-mode"
 
 /* RikuGame: a mode's refresh rate in mHz, from its pixel clock (kHz) */
@@ -2609,9 +2470,8 @@ static bool kms_find(void)
 	}
 	for (i = 0; i < res->count_crtcs; i++)
 		if (res->crtcs[i] == g_crtc_id) g_crtc_pipe = i;
-	/* The launcher already lit HDMI at this size (SDL picks among modes of a
-	 * size by its own order): its exact mode, so a mode-set here, if one is
-	 * ever needed, changes nothing the TV can see. */
+	/* Reuse the launcher's exact active HDMI timing at the requested size
+	 * to avoid a visible mode change. */
 	if (g_on_hdmi && g_crtc_id && (lit = drmModeGetCrtc(g_drm_fd, g_crtc_id))) {
 		if (lit->mode_valid && lit->mode.hdisplay == g_mode.hdisplay &&
 		    lit->mode.vdisplay == g_mode.vdisplay && mode_mhz(&lit->mode) / 1000 ==
@@ -2655,9 +2515,8 @@ bool diatom_port_init(diatom_port_caps *out)
 
 	g_drm_fd = open("/dev/dri/card0", O_RDWR | O_CLOEXEC);
 	if (g_drm_fd < 0) { perror("open /dev/dri/card0"); return false; }
-	/* Opening the device while nobody holds master makes us master, and a
-	 * resident Diatom must not hold the display while the launcher draws.
-	 * Taken back at the first present. */
+	/* Release DRM master acquired during device open; reacquire only when
+	 * presentation begins. */
 	drmDropMaster(g_drm_fd);
 
 	if (!kms_find()) {
@@ -2752,9 +2611,8 @@ void diatom_port_core_named(const char *name, const char *version)
 	rename("/tmp/arcs-core.new", "/tmp/arcs-core");
 }
 
-/* The screen at pause, overlay and Look included, for TortOS's in-game menu to
- * draw behind itself (its arcs.c, plat_pause_screen): the core's frame alone
- * would lose both. Gone first, so a failed capture leaves nothing stale. */
+/* Capture the composed paused output for TortOS, including shader and bezel.
+ * Remove the old capture first so failure cannot expose stale content. */
 #define PAUSE_SCREEN "/tmp/arcs-pause-screen.bmp"
 void diatom_port_pause_capture(void)
 {

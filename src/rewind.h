@@ -1,27 +1,9 @@
-/* RikuGame: rewind. Fast forward's mirror: MENU+L1 steps it 1x, 2x, 3x, 4x
- * and off, as MENU+R1 does fast forward, and while it is on the game runs
- * backwards; off, it plays on from there.
- *
- * Every few frames the core's state is saved into a ring in RAM. Only what
- * changed since the last one is kept: the two states XORed, which leaves
- * zeros wherever memory did not change, and those zeros run-length coded.
- * The newest whole state is kept beside the ring, so stepping back is
- * applying the newest change to it and loading the result.
- *
- * Off for a core whose state is too big to save every few frames (the
- * PlayStation's, about 4.5 MB). Settings from the environment, for
- * benchmarking: DIATOM_REWIND_EVERY (frames between saves, default 1: it
- * plays back at the game's speed; measured 2026-11-07 headless, saving and
- * coding cost at most about 2 ms a frame outside the PlayStation),
- * DIATOM_REWIND_MB (the ring, default 32), DIATOM_REWIND_MAX_KB (the biggest
- * state rewound, default 2048), DIATOM_REWIND=0 turns it off.
- *
- * Hooks in upstream's src/main.c, marked "RikuGame": start and stop around a
- * game, a capture after each core frame, a turn of rewind in place of the
- * frames while it is on, MENU+L1 beside MENU+R1, and `REWIND x=N` (0 off) to
- * the launcher on every change, as fast forward's `SPEED x=N`, for its
- * notice. Turning one on turns the other off. At the oldest state it turns
- * itself off. */
+/* RikuGame rewind stores XOR/RLE state deltas and the latest full state in
+ * RAM. MENU+L1 cycles 1x-4x and off; rewind and fast forward are exclusive.
+ * Emit REWIND x=N and stop at the oldest state. Defaults:
+ * DIATOM_REWIND_EVERY=1 frame, DIATOM_REWIND_MB=32,
+ * DIATOM_REWIND_MAX_KB=2048; DIATOM_REWIND=0 disables it. See RIKUGAME.md for
+ * host hooks and benchmarks. */
 #ifndef DIATOM_REWIND_H
 #define DIATOM_REWIND_H
 
@@ -57,10 +39,9 @@ void diatom_rewind_released(void);
 /* At the game's end: the summary line, and the memory freed. */
 void diatom_rewind_stop(void);
 
-/* The codec, for the benchmark (the workspace's workbench/bench/rewindbench.c):
- * `out` takes the change from `prev` to `next`, n bytes each, and needs
- * n + n / 64 + 16 bytes; returns its length. Applying it to `prev` gives
- * `next`, and applying it to `next` gives `prev`. */
+/* Encode the XOR delta between two n-byte states into out (capacity n + n/64
+ * + 16). Return encoded length. Applying the same delta converts either state
+ * into the other. */
 size_t diatom_rewind_encode(const uint8_t *prev, const uint8_t *next, size_t n,
                             uint8_t *out);
 bool   diatom_rewind_apply(uint8_t *state, size_t n, const uint8_t *enc,

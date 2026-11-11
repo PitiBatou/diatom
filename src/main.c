@@ -164,10 +164,9 @@ static bool write_preview(const char *path)
 	 * turn counter-clockwise for each */
 	unsigned turns = diatom_env_rotation();
 	int fw = g_frame_w, fh = g_frame_h, y, x;
-	/* RikuGame: a frame far from the shape it is shown at - an NTSC filter's
-	 * 602-wide frame, a hi-res or interlaced mode - is written at that shape,
-	 * or every card shows it squashed. Within 1.5x it stays the core's own
-	 * frame, as upstream writes it. sw x sh is the picture before turning. */
+	/* RikuGame: correct preview aspect only when frame/core aspect
+	 * differs by more than 1.5x; preserve closer frames. sw/sh describe
+	 * the image before rotation. */
 	int sw = fw, sh = fh;
 	if (g_base_aspect > 0 && fw > 0 && fh > 0) {
 		double fa = (double)fw / fh;
@@ -1349,15 +1348,14 @@ static int run_session_inner(const diatom_session *sn)
 	 * which is still unused, and a launcher that knows to ask. Digital-only
 	 * input removes axes, not device types. */
 	g_core->set_controller_port_device(0, RETRO_DEVICE_JOYPAD);
-	/* RikuGame: a pad on ports 1 to 3 too, for players 2 to 4
-	 * (include/diatom_port.h, diatom_port_input_state_player) */
+	/* RikuGame: initialize ports 1-3 as joypads for players 2-4. */
 	{
 		unsigned p;
 
 		for (p = 1; p <= 3; p++)
 			g_core->set_controller_port_device(p, RETRO_DEVICE_JOYPAD);
 	}
-	/* RikuGame: the launcher's multitaps, after the plain pads (src/rikugame_ports.h) */
+	/* RikuGame: apply multitap overrides after default joypads. */
 	rg_ports_start(g_core);
 
 	/* SRAM first: it is the game's own data and is not optional. A state, if
@@ -1813,8 +1811,8 @@ static int run_session_inner(const diatom_session *sn)
 				step_t0 = diatom_port_now_us();
 				step_drop0 = diatom_audio_dropped();
 			}
-			/* RikuGame: MENU+L1 steps rewind, 1x to 4x and off, as MENU+R1
-			 * fast forward; rewind on turns fast forward off */
+			/* RikuGame: MENU+L1 cycles rewind 1x-4x/off; enabling
+			 * it disables fast forward. */
 			if (diatom_rewind_on() && (buttons & DIATOM_BIT(DIATOM_BTN_MENU)) &&
 			    (pressed & DIATOM_BIT(DIATOM_BTN_L1))) {
 				menu_chorded = true;
@@ -1971,8 +1969,8 @@ static int run_session_inner(const diatom_session *sn)
 	if (sn->preview && write_preview(sn->preview))
 		diatom_proto_send("PREVIEW\tpath=%s", sn->preview);
 
-	diatom_rewind_stop();   /* RikuGame: its summary line, its memory freed */
-	rg_ports_stop();        /* RikuGame: the next game starts with pads */
+	diatom_rewind_stop();   /* RikuGame: release rewind memory and log its summary. */
+	rg_ports_stop();        /* RikuGame: clear controller-device overrides at game end. */
 	rg_ntsc_stop();         /* RikuGame: and with no NTSC look */
 
 	if (fast_frames)

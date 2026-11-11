@@ -47,9 +47,9 @@ static size_t same_until(const uint8_t *a, const uint8_t *b, size_t i, size_t n)
 	return i;
 }
 
-/* Records of (equal bytes to skip, changed bytes, those bytes XORed). A run of
- * changed bytes ends only at four equal ones or more, so a record always
- * costs less than what it skips. */
+/* Encode records as equal-byte skip, changed-byte count and XOR payload. End
+ * a changed run only after at least four equal bytes to amortize record
+ * overhead. */
 size_t diatom_rewind_encode(const uint8_t *prev, const uint8_t *next, size_t n,
                             uint8_t *out)
 {

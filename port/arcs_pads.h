@@ -112,12 +112,9 @@ static void pads_layouts(const char *path)
 	if (n >= 0) fprintf(stderr, "pads: %d layouts from %s\n", n, path);
 }
 
-/* Once, before the first pads_poll. `db` is the community list's file, or
- * NULL for the one SDL_GAMECONTROLLERCONFIG_FILE names; ours, rikugame.txt
- * in the same folder, is read after it and wins. Missing is fine (SDL's own
- * and the automatic layouts still apply).
- * SDL's signal handlers stay off: the caller has its own (diatom's
- * terminate_init found SDL's swallowing SIGTERM, 2026-08-30). */
+/* Initialize once before polling. Load the selected mapping database, then
+ * sibling rikugame.txt overrides. Missing files are allowed. Disable SDL
+ * signal handlers because the caller owns them. */
 static void pads_init(const char *db)
 {
 	SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
@@ -473,9 +470,8 @@ static int pads_poll(struct input_event *out, int max)
 	return n;
 }
 
-/* Forget what happened while someone else had the input (a game, for the
- * launcher): what is held now counts as already reported, so a press that
- * went to the game isn't seen again, and its release isn't seen at all. */
+/* After input handover, treat currently held buttons as already reported so
+ * gameplay presses are not replayed into launcher menus. */
 static void pads_flush(void)
 {
 	if (!g_pads.on) return;

@@ -649,9 +649,9 @@ void diatom_input_emit_labels(void)
 			                  button_names[b], g_label[b]);
 }
 
-/* RikuGame: none, on a port without external pads (include/diatom_port.h) */
+/* RikuGame: default has no external player-1 input. */
 __attribute__((weak)) uint32_t diatom_port_input_state_ext(void) { return 0; }
-/* RikuGame: nobody on ports 1 to 3, on a port without them */
+/* RikuGame: default has no additional-player input. */
 __attribute__((weak)) uint32_t diatom_port_input_state_player(int player) { (void)player; return 0; }
 
 static int16_t cb_input_state(unsigned port, unsigned device,
@@ -661,7 +661,7 @@ static int16_t cb_input_state(unsigned port, unsigned device,
 	int b;
 
 	(void)index;
-	/* RikuGame: players 2 to 4, by the identity map (include/diatom_port.h) */
+	/* RikuGame: route players 2-4 through identity mapping. */
 	if (port >= 1 && port <= 3 && device == RETRO_DEVICE_JOYPAD) {
 		uint32_t p = diatom_port_input_state_player((int)port);
 
@@ -675,8 +675,7 @@ static int16_t cb_input_state(unsigned port, unsigned device,
 	if (port != 0 || device != RETRO_DEVICE_JOYPAD) return 0;
 
 	state = diatom_port_input_state() & ~g_suppress;
-	/* RikuGame: an external pad's buttons by the identity map, not the
-	 * device's (include/diatom_port.h); the rest goes on as upstream */
+	/* RikuGame: external player-1 bits bypass the built-in button map. */
 	ext = diatom_port_input_state_ext() & ~g_suppress;
 	if (ext) {
 		ensure_identity();
