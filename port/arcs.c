@@ -20,6 +20,7 @@
 #include <poll.h>
 #include <pthread.h>
 #include <stdarg.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -65,14 +66,14 @@ static int  g_panel_w, g_panel_h;
 static int  g_surface_w, g_surface_h;
 static bool g_turned;
 static bool g_capture_panel;   /* a capture laid out as the panel is, overlay and all */
-static volatile unsigned g_game_turns;   /* the core's own quarter turns, SET_ROTATION */
+static _Atomic unsigned g_game_turns;   /* the core's own quarter turns, SET_ROTATION */
 
 bool diatom_port_set_rotation(unsigned quarter_turns)
 {
 	g_game_turns = quarter_turns & 3;
 	return true;
 }
-static bool g_on_hdmi;
+static atomic_bool g_on_hdmi;   /* written by the presenting thread, read by input */
 
 /* Fit the 4:3 surface inside the current target, centered when aspect ratios
  * differ. */
@@ -1067,7 +1068,7 @@ static void look_uniforms(GLuint prog, const mailbox_frame *f, float out_w, floa
  * TV, so a whole-number scale on the surface isn't one on the TV, and a grid
  * shader (LCD Grid) comes out uneven: there the scale is taken in the TV's
  * pixels instead, in its 4:3 picture. */
-static volatile bool g_scale_integer;
+static atomic_bool g_scale_integer;
 
 void diatom_port_display_mode(const char *name)
 {
@@ -1292,11 +1293,11 @@ static void give_display(void)
 }
 
 /* Log displayed/replaced frames and repeated refreshes to distinguish game
- * cadence from display cadence. */
-static uint64_t g_stat_shown, g_stat_replaced, g_stat_repeats, g_stat_gaps;
-static uint64_t g_stat_draw_us, g_stat_draw_max_us, g_stat_draws;
-static unsigned g_stat_seq;
-static bool     g_stat_have_seq;
+ * cadence from display cadence. Atomic, so the flip wait holds no lock. */
+static _Atomic uint64_t g_stat_shown, g_stat_replaced, g_stat_repeats, g_stat_gaps;
+static _Atomic uint64_t g_stat_draw_us, g_stat_draw_max_us, g_stat_draws;
+static unsigned    g_stat_seq;   /* presenting thread only */
+static atomic_bool g_stat_have_seq;
 #define STAT_LONG_GAP 8  /* more refreshes than this between frames: a pause, not a repeat */
 
 static void flip_done(int fd, unsigned seq, unsigned sec, unsigned usec, void *data)
@@ -1574,7 +1575,7 @@ static int g_cable_built = -2;      /* hdmi_cable() when the output was found */
  * and taken by the input's, which pauses the game when the launcher's
  * settings (Scaling, Shader, core options, each per output) are the other
  * screen's, for it to send this one's (TortOS's plat_output_paused) */
-static int g_output_moved;
+static atomic_int g_output_moved;
 
 /* Whether the launcher's settings are for the screen in use: it notes the
  * screen in /tmp/arcs-settings-output as it sends them. Read as the input
@@ -1661,7 +1662,7 @@ static void output_follow(void)
 	          (unsigned long long)(diatom_port_now_us() - now));
 	/* RikuGame: for the input to see whether the settings follow. Not for a
 	 * mode chosen in the launcher's menu (moved): it sent them already */
-	if (!moved) __atomic_store_n(&g_output_moved, 1, __ATOMIC_RELEASE);
+	if (!moved) atomic_store(&g_output_moved, 1);
 }
 
 static void *present_thread(void *arg)
@@ -1861,17 +1862,20 @@ void diatom_port_present(const void *src, int w, int h, size_t pitch,
 
 void diatom_port_session_summary(void)
 {
-	pthread_mutex_lock(&g_mx);
+	uint64_t shown = atomic_exchange(&g_stat_shown, 0);
+	uint64_t replaced = atomic_exchange(&g_stat_replaced, 0);
+	uint64_t repeats = atomic_exchange(&g_stat_repeats, 0);
+	uint64_t gaps = atomic_exchange(&g_stat_gaps, 0);
+	uint64_t draw_us = atomic_exchange(&g_stat_draw_us, 0);
+	uint64_t draws = atomic_exchange(&g_stat_draws, 0);
+	uint64_t draw_max = atomic_exchange(&g_stat_draw_max_us, 0);
+
+	atomic_store(&g_stat_have_seq, false);
 	printf("diatom: screen %llu frames shown, %llu replaced before showing, %llu refreshes "
 	       "repeated, %llu long gaps; draw avg %.2f ms max %.2f ms\n",
-	       (unsigned long long)g_stat_shown, (unsigned long long)g_stat_replaced,
-	       (unsigned long long)g_stat_repeats, (unsigned long long)g_stat_gaps,
-	       g_stat_draws ? (double)g_stat_draw_us / (double)g_stat_draws / 1000.0 : 0.0,
-	       (double)g_stat_draw_max_us / 1000.0);
-	g_stat_shown = g_stat_replaced = g_stat_repeats = g_stat_gaps = 0;
-	g_stat_draw_us = g_stat_draw_max_us = g_stat_draws = 0;
-	g_stat_have_seq = false;
-	pthread_mutex_unlock(&g_mx);
+	       (unsigned long long)shown, (unsigned long long)replaced,
+	       (unsigned long long)repeats, (unsigned long long)gaps,
+	       draws ? (double)draw_us / (double)draws / 1000.0 : 0.0, (double)draw_max / 1000.0);
 	fflush(stdout);
 }
 
@@ -2140,7 +2144,7 @@ void diatom_port_input_poll(void)
 		 * settings are the other's: MENU too, noted first, so the launcher
 		 * sends this screen's and resumes without its menu. A MENU held
 		 * opens the menu as it lets go, which sends them too: no note */
-		if (__atomic_exchange_n(&g_output_moved, 0, __ATOMIC_ACQ_REL) && !menu_held &&
+		if (atomic_exchange(&g_output_moved, 0) && !menu_held &&
 		    output_settings_stale()) {
 			FILE *f = fopen(OUTPUT_MOVED_FILE, "w");
 
