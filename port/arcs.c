@@ -2428,6 +2428,7 @@ static bool kms_find(void)
 	drmModeCrtc *lit;
 	int i;
 
+	g_crtc_id = 0;
 	if (!res) return false;
 	for (int pass = 0; pass < 3 && !conn; pass++)
 		for (i = 0; i < res->count_connectors && !conn; i++) {
@@ -2449,7 +2450,10 @@ static bool kms_find(void)
 		for (i = 0; i < conn->count_modes; i++)
 			if (conn->modes[i].type & DRM_MODE_TYPE_PREFERRED) { g_mode = conn->modes[i]; break; }
 
-	enc = drmModeGetEncoder(g_drm_fd, conn->encoder_id ? conn->encoder_id : conn->encoders[0]);
+	if (conn->encoder_id)
+		enc = drmModeGetEncoder(g_drm_fd, conn->encoder_id);
+	else if (conn->count_encoders > 0)
+		enc = drmModeGetEncoder(g_drm_fd, conn->encoders[0]);
 	if (enc) {
 		if (enc->crtc_id) {
 			g_crtc_id = enc->crtc_id;
