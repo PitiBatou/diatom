@@ -280,6 +280,7 @@ static int jack_present(void)
 /* Select the requested USB output first, then wired headphones, requested
  * HDMI, or speaker. */
 enum { OUT_SPK, OUT_HP, OUT_HDMI, OUT_USB, OUT_N };
+_Static_assert((int)OUT_USB == (int)ARCS_LV_USB && (int)OUT_N == (int)ARCS_LV_N, "the levels file's order");
 
 static int out_now(void)
 {
@@ -358,43 +359,24 @@ static void gain_apply(void)
 	gain_io(&v, 1);
 }
 
-/* ARC-S: the speaker, headphones, HDMI and a USB DAC each keep a level of
- * their own, so a plug going in or out, or the sound moving to HDMI or off
- * it, brings back the level that output was last left at. The one in use is
- * in its control, where the launcher and this read it at each handover, as
- * on the Pixel 2; all four are in LEVELS_FILE, in RAM, which the launcher
- * writes before a game and whoever owns input keeps up to date with every
- * change (TortOS's src/device/arcs.c writes and reads the same file, the
- * same way: change one, change the other). One line, "spk=N hp=N hdmi=N usb=N",
- * -1 for a level not known yet. */
+/* ARC-S: keep a level per output in LEVELS_FILE (arcs_shared.h), so a plug or
+ * a move to or from HDMI brings back that output's level. The launcher writes
+ * it before a game; whoever owns input keeps it up to date. */
 
 static bool g_level_moved;          /* the level changed under the host: see diatom_port_level_moved */
 
-/* The levels, by output (OUT_SPK, OUT_HP, OUT_HDMI, OUT_USB) */
 static void levels_file_get(int lv[OUT_N])
 {
-	FILE *f = fopen(LEVELS_FILE, "r");
-
-	lv[OUT_SPK] = lv[OUT_HP] = lv[OUT_HDMI] = lv[OUT_USB] = -1;
-	if (!f) return;
-	if (fscanf(f, "spk=%d hp=%d hdmi=%d usb=%d", &lv[OUT_SPK], &lv[OUT_HP],
-	           &lv[OUT_HDMI], &lv[OUT_USB]) < 2)
-		lv[OUT_SPK] = lv[OUT_HP] = lv[OUT_HDMI] = lv[OUT_USB] = -1;
-	fclose(f);
+	arcs_levels_read(lv);
 }
 
 static void levels_file_put(int out, int level)
 {
 	int lv[OUT_N];
-	FILE *f;
 
-	levels_file_get(lv);
+	arcs_levels_read(lv);
 	lv[out] = level;
-	if (!(f = fopen(LEVELS_FILE ".new", "w"))) return;
-	fprintf(f, "spk=%d hp=%d hdmi=%d usb=%d\n", lv[OUT_SPK], lv[OUT_HP],
-	        lv[OUT_HDMI], lv[OUT_USB]);
-	/* Renamed whole, so the launcher never reads a half-written file */
-	if (fclose(f) == 0) rename(LEVELS_FILE ".new", LEVELS_FILE);
+	arcs_levels_write(lv);
 }
 
 /* Save the departing output's level and restore the destination's; an unset

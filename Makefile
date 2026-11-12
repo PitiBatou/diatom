@@ -139,7 +139,7 @@ $(BUILD)/%.o: %.c
 # backend exists. Cheap to check, so check it.
 # Mechanical checks, each guarding a rule that decays the moment nothing fails
 # when it is broken: check-seam has held since day one for exactly that reason.
-check: check-seam check-corefacts check-rates check-cheevos check-proto check-port check-stateplane check-rewind check-options check-protosend check-padrules
+check: check-seam check-corefacts check-rates check-cheevos check-proto check-port check-stateplane check-rewind check-options check-protosend check-padrules check-shared
 
 # RikuGame: every check, none skipped. `check` stays instant and offline,
 # running the integration tests against a desktop build only if one is
@@ -165,6 +165,14 @@ check-pads:
 		done; \
 		echo "ok: arcs_pads.h, arcs_pads_rules.h and arcs_shared.h are the same as TortOS's"; \
 	else echo "check-pads: skipped, no TortOS at $(TORTOS_SRC)"; fi
+
+# RikuGame: the formats shared with the launcher (port/arcs_shared.h)
+.PHONY: check-shared
+check-shared:
+	@mkdir -p $(BUILD)
+	@$(CC) -std=gnu11 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined \
+	      -o $(BUILD)/shared-test test/shared_test.c
+	@./$(BUILD)/shared-test
 
 # RikuGame: the ARC-S controllers' rules (port/arcs_pads_rules.h) on made-up
 # pads: press to claim, four players, reconnect, a pad seen twice, two of one
