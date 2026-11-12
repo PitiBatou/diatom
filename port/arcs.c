@@ -419,10 +419,11 @@ static void levels_file_put(int out, int level)
 
 	levels_file_get(lv);
 	lv[out] = level;
-	if (!(f = fopen(LEVELS_FILE, "w"))) return;
+	if (!(f = fopen(LEVELS_FILE ".new", "w"))) return;
 	fprintf(f, "spk=%d hp=%d hdmi=%d usb=%d\n", lv[OUT_SPK], lv[OUT_HP],
 	        lv[OUT_HDMI], lv[OUT_USB]);
-	fclose(f);
+	/* Renamed whole, so the launcher never reads a half-written file */
+	if (fclose(f) == 0) rename(LEVELS_FILE ".new", LEVELS_FILE);
 }
 
 /* Save the departing output's level and restore the destination's; an unset
