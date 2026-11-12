@@ -1,4 +1,4 @@
-/* RikuGame: check what port/arcs_shared.h shares with the launcher: whole-file
+/* RikuGame: checks what port/arcs_shared.h shares with the launcher: whole-file
  * writes, the levels format, the cable debounce and the HDMI mode pick. */
 #include <stdlib.h>
 #include <string.h>

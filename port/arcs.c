@@ -1,9 +1,9 @@
 /* ARC-S port for plastron: GLES3/GBM/KMS presentation, SDL audio and
  * controller support, and evdev built-in input. A latest-wins mailbox feeds a
- * dedicated display thread. Keep the host surface at 640x480; rotate
- * clockwise on the panel or fit HDMI's 4:3 frame. Hold DRM master only while
- * presenting. Volume/backlight calibration is inherited from Pixel 2. Keep
- * libretro dependencies outside this port. */
+ * dedicated display thread. The host surface stays 640x480, turned clockwise
+ * on the panel or fitted to HDMI's 4:3 frame. DRM master is held only while
+ * presenting. Volume/backlight calibration is inherited from Pixel 2. No
+ * libretro dependency enters this port. */
 #include <SDL.h>
 
 #include <EGL/egl.h>
@@ -75,14 +75,14 @@ bool diatom_port_set_rotation(unsigned quarter_turns)
 }
 static atomic_bool g_on_hdmi;   /* written by the presenting thread, read by input */
 
-/* Fit the 4:3 surface inside the current target, centered when aspect ratios
- * differ. */
+/* The 4:3 surface's place inside the current target, centered when aspect
+ * ratios differ. */
 static float g_pic_x, g_pic_y, g_pic_w, g_pic_h;
 static int   g_target_w, g_target_h;
 
 /* Three frame roles: front is retained for capture, inflight is rendering,
- * pending awaits display. Reuse a free slot or replace pending; latest frame
- * wins. */
+ * pending awaits display. A new frame takes a free slot or replaces pending;
+ * the latest wins. */
 #define MAILBOX_FRAMES 3
 typedef struct {
 	uint8_t      *pixels;
@@ -121,8 +121,8 @@ static diatom_pixfmt g_tex_fmt;
 
 /* ---------- the overlay and the level bar ----------------------------------- */
 
-/* Borrow the host overlay buffer. Upload under g_mx; replacement acquires the
- * same lock so the host can release the old buffer safely. */
+/* The host's overlay buffer, borrowed. Uploads happen under g_mx and a
+ * replacement takes the same lock, so the host can free the old buffer safely. */
 static const uint8_t *g_ov;
 static int            g_ov_w, g_ov_h;
 static uint64_t       g_ov_until;
@@ -134,7 +134,7 @@ static bool     g_lowbat, g_lowbat_blink;   /* the low-battery disc; under g_mx 
 
 /* ---------- levels ---------------------------------------------------------- */
 
-/* Discover RK817 by name and access its mixer by ioctl. Master Playback
+/* The RK817, found by name, its mixer reached by ioctl. Master Playback
  * Volume is non-inverted raw 0-255 (0 dB at 255); jackswitch controls
  * speaker/headphone selection. */
 struct dm_ctl_elem_id {
@@ -188,7 +188,7 @@ static uint32_t g_ext;              /* RikuGame: external pads' buttons (arcs_pa
 static bool     g_ext_on;           /* their look begun, at the first game */
 static bool     g_input_debug;
 
-/* Use measured cap labels: A/B/X/Y = 305/304/307/308, C/Z = 306/309. C/Z
+/* Codes measured per cap: A/B/X/Y = 305/304/307/308, C/Z = 306/309. C/Z
  * default to R3/L3 unless remapped. MODE is host MENU; console layouts are
  * supplied by the launcher. */
 static const struct { int code; int btn; } keymap[] = {
@@ -224,9 +224,9 @@ static void port_logf(diatom_log_level lvl, const char *fmt, ...)
 
 /* ==================== levels ================================================ */
 
-/* Scan input nodes once, retaining matches by identity rather than event
- * number. Avoid repeated evdev closes on the startup path; the launcher
- * handles the power key. */
+/* One scan of the input nodes, keeping matches by identity rather than event
+ * number, with no evdev closes on the startup path. The launcher handles the
+ * power key. */
 static void input_scan(void)
 {
 	unsigned long keys[NLONGS(KEY_MAX)], sw[NLONGS(SW_MAX)];
@@ -278,8 +278,8 @@ static int jack_present(void)
 	return BIT_IS_SET(bits, SW_HEADPHONE_INSERT) ? 1 : 0;
 }
 
-/* Select the requested USB output first, then wired headphones, requested
- * HDMI, or speaker. */
+/* The output in use: the requested USB first, then wired headphones,
+ * requested HDMI, or the speaker. */
 enum { OUT_SPK, OUT_HP, OUT_HDMI, OUT_USB, OUT_N };
 _Static_assert((int)OUT_USB == (int)ARCS_LV_USB && (int)OUT_N == (int)ARCS_LV_N, "the levels file's order");
 
@@ -360,7 +360,7 @@ static void gain_apply(void)
 	gain_io(&v, 1);
 }
 
-/* ARC-S: keep a level per output in LEVELS_FILE (arcs_shared.h), so a plug or
+/* ARC-S: a level per output lives in LEVELS_FILE (arcs_shared.h), so a plug or
  * a move to or from HDMI brings back that output's level. The launcher writes
  * it before a game; whoever owns input keeps it up to date. */
 
@@ -380,8 +380,8 @@ static void levels_file_put(int out, int level)
 	arcs_levels_write(lv);
 }
 
-/* Save the departing output's level and restore the destination's; an unset
- * destination inherits the current level. */
+/* The departing output's level is saved and the destination's restored; an
+ * unset destination inherits the current level. */
 static void gain_jack_poll(void)
 {
 	int now = out_now(), lv[OUT_N], back;
@@ -476,7 +476,7 @@ static const char *PLAIN_SHADER =
 	"out vec4 o_color;\n"
 	"void main() { o_color = panel(texture(u_tex, v_src / u_size)); }\n";
 
-/* Scale bilinear weights so blending spans one destination pixel. Integer
+/* Bilinear weights scaled so blending spans one destination pixel. Integer
  * scaling reduces to nearest sampling; CLAMP_TO_EDGE handles borders. */
 static const char *SHARP_SHADER =
 	"#version 300 es\n"
@@ -548,8 +548,8 @@ static GLuint link_program(const char *fragment)
 /* The rect the unturned path maps the surface into, in target pixels */
 typedef struct { float x, y, w, h; } frame_rect;
 
-/* Map landscape surface coordinates to clockwise panel rotation: (x,y) ->
- * (H-y,x). Captures remain unrotated. */
+/* Landscape surface coordinates to clip space, turned clockwise for the
+ * panel: (x,y) -> (H-y,x). Captures stay unturned. */
 
 static void to_clip(float x, float y, bool turned, const frame_rect *fr, float *out)
 {
@@ -661,7 +661,7 @@ static void locs_forget(GLuint prog)
 static float g_matrix[9];
 static bool  g_matrix_on;
 
-/* Set the plain program's four uniforms for a texture of tw x th and use it */
+/* Selects the plain program and sets its four uniforms for a tw x th texture */
 static void use_plain(float tw, float th)
 {
 	const prog_locs *l = locs_of(g_prog_plain);
@@ -673,7 +673,7 @@ static void use_plain(float tw, float th)
 	glUniform1i(l->u_panel, g_matrix_on);
 }
 
-/* Draw a whole texture of tw x th into a rect, through the plain program */
+/* Draws a whole tw x th texture into a rect through the plain program */
 static void draw_textured(GLuint tex, float tw, float th, const frame_rect *fr,
                           float x, float y, float w, float h, bool turned)
 {
@@ -690,8 +690,8 @@ static void solid(float x, float y, float w, float h,
 	draw_quad(x, y, w, h, 0, 0, turned);
 }
 
-/* Upload RGB565 directly; swizzle XRGB8888 channels and force opaque alpha in
- * the texture so shaders see one format. */
+/* RGB565 uploads as is; XRGB8888 is swizzled with alpha forced opaque, so
+ * shaders see one format. */
 static void upload_frame(const mailbox_frame *f)
 {
 	size_t bpp = (f->fmt == DIATOM_PIX_RGB565) ? 2 : 4;
@@ -728,8 +728,7 @@ static void upload_frame(const mailbox_frame *f)
 	glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
 }
 
-/* Draw the launcher-style level OSD: translucent top scrim with a 6-pixel
- * bar. */
+/* The launcher's level OSD: a translucent top scrim with a 6-pixel bar */
 static void draw_level_bar(int kind, int level, int max, bool turned)
 {
 	const float pad = 3, bar = 6, W = (float)g_surface_w;
@@ -745,8 +744,8 @@ static void draw_level_bar(int kind, int level, int max, bool turned)
 		solid(fill, pad, W - fill, bar, 60 / 255.f, 62 / 255.f, 72 / 255.f, 1, turned);
 }
 
-/* Match the launcher's battery dot: radius 9, centered 34 pixels from the
- * top/right edges. */
+/* The launcher's battery dot: radius 9, centered 34 pixels from the top and
+ * right edges */
 static void draw_low_battery(bool turned)
 {
 	const int r = 9, cx = g_surface_w - 34, cy = 34;
@@ -764,8 +763,8 @@ static void draw_low_battery(bool turned)
 	}
 }
 
-/* Read a row-major 3x3 linear-light color matrix from /etc/panel-color at
- * startup, ignoring # lines. Without a file, skip correction. */
+/* A row-major 3x3 linear-light color matrix, read from /etc/panel-color at
+ * startup; # lines are ignored. Without the file, no correction. */
 #define MATRIX_PATH "/etc/panel-color"
 
 static void matrix_load(void)
@@ -803,9 +802,9 @@ static GLuint look_program(diatom_filter filter)
 	return filter == DIATOM_FILTER_SHARP ? g_prog_sharp : g_prog_plain;
 }
 
-/* Load LOOKS_DIR/<name>.glsl: combined RetroArch vertex/fragment source with
- * a //look sampling header and optional <name>.mask texture. Try GLES3 then
- * GLES2; transform fragment coordinates to landscape. */
+/* A Look is LOOKS_DIR/<name>.glsl, combined RetroArch vertex/fragment source
+ * with a //look sampling header, and an optional <name>.mask texture. GLES3 is
+ * tried before GLES2; fragment coordinates are turned to landscape. */
 #define LOOKS_DIR "/mnt/SDCARD/.userdata/arcs/looks"
 #define LOOK_NAME_MAX 48
 
@@ -952,8 +951,8 @@ static void look_refresh(void)
 	free(mask);
 }
 
-/* Draw a PNG bezel between the game and notices. Read /tmp/arcs-bezel on the
- * panel or /tmp/arcs-bezel-hdmi on HDMI as x y w h opacity integer path.
+/* A PNG bezel, drawn between the game and notices. /tmp/arcs-bezel on the
+ * panel, /tmp/arcs-bezel-hdmi on HDMI, holds x y w h opacity integer path.
  * Width 0 preserves the default rect; -1 requests whole-line scaling; integer
  * 1 scales the game by whole numbers inside the rect. Missing configuration
  * disables the bezel. Panel coordinates are pixel-exact; HDMI's are in
@@ -1072,7 +1071,7 @@ void diatom_port_display_mode(const char *name)
 	g_scale_integer = name && !strcmp(name, "integer");
 }
 
-/* Draw one frame and whatever is over it, onto the current target. */
+/* Draws one frame and whatever is over it onto the current target */
 static void draw_scene(const mailbox_frame *f, bool overlay_live, bool osd_live,
                        int osd_kind, int osd_level, int osd_max, bool lowbat,
                        bool turned)
@@ -1106,9 +1105,9 @@ static void draw_scene(const mailbox_frame *f, bool overlay_live, bool osd_live,
 			dst.w = g_bezel_rw;
 			dst.h = g_bezel_rh;
 		} else if (g_bezel_tex && g_bezel_rw < 0 && f->h > 0) {
-			/* For CRT bezels, scale each source line to whole
-			 * output rows and center on an even row. Allow
-			 * 243-line content at 2x with clipping. */
+			/* CRT bezels: each source line covers whole output
+			 * rows, centered on an even row; 243-line content
+			 * fits at 2x, clipped. */
 			int rows = (g_surface_h + 8) / f->h;
 
 			if (rows < 1) rows = 1;
@@ -1201,7 +1200,7 @@ static void draw_scene(const mailbox_frame *f, bool overlay_live, bool osd_live,
 	                 from_file ? 1.0f : (float)f->w, from_file ? 1.0f : (float)f->h,
 	                 turned, game_turns);
 
-	/* Keep target alpha at 1 during blending; the scanout controller may
+	/* Target alpha stays 1 while blending: the scanout controller may
 	 * composite it. */
 	glEnable(GL_BLEND);
 	glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
@@ -1234,8 +1233,8 @@ static void bo_destroyed(struct gbm_bo *bo, void *data)
 	if (fb) drmModeRmFB(gbm_device_get_fd(gbm_bo_get_device(bo)), fb);
 }
 
-/* Cache one ARGB8888 framebuffer per GBM buffer to match the launcher's
- * scanout format; page flips cannot change format. */
+/* One cached ARGB8888 framebuffer per GBM buffer, in the launcher's scanout
+ * format: page flips cannot change format. */
 static uint32_t bo_fb(struct gbm_bo *bo)
 {
 	uint32_t fb = (uint32_t)(uintptr_t)gbm_bo_get_user_data(bo);
@@ -1253,8 +1252,8 @@ static uint32_t bo_fb(struct gbm_bo *bo)
 	return fb;
 }
 
-/* Acquire DRM master and inspect the active CRTC. Flip into an existing mode;
- * mode-set the first standalone frame. */
+/* Takes DRM master and inspects the active CRTC: an existing mode is flipped
+ * into, the first standalone frame mode-set. */
 static long long mode_mhz(const drmModeModeInfo *m);   /* RikuGame */
 
 static bool take_display(void)
@@ -1289,7 +1288,7 @@ static void give_display(void)
 	g_have_master = false;
 }
 
-/* Log displayed/replaced frames and repeated refreshes to distinguish game
+/* Shown and replaced frames and repeated refreshes, logged to tell game
  * cadence from display cadence. Atomic, so the flip wait holds no lock. */
 static _Atomic uint64_t g_stat_shown, g_stat_replaced, g_stat_repeats, g_stat_gaps;
 static _Atomic uint64_t g_stat_draw_us, g_stat_draw_max_us, g_stat_draws;
@@ -1327,7 +1326,7 @@ static void wait_vblank(void)
 	drmWaitVBlank(g_drm_fd, &vbl);
 }
 
-/* Put what was just swapped on glass, and wait until it is. */
+/* Puts what was just swapped on glass and waits until it is there */
 static void show_frame(void)
 {
 	struct gbm_bo *bo = gbm_surface_lock_front_buffer(g_gbm_surface);
@@ -1491,8 +1490,8 @@ static void gl_stop(void)
 	g_egl_display = EGL_NO_DISPLAY;
 }
 
-/* Render the retained front frame into an unrotated offscreen surface for
- * landscape capture. */
+/* Renders the retained front frame into an unturned offscreen surface for a
+ * landscape capture */
 static bool capture_front(int front, const char *path)
 {
 	GLuint fbo, rb;
@@ -1556,7 +1555,7 @@ static bool capture_front(int front, const char *path)
 
 /* ==================== following the cable ==================================== */
 
-/* Follow HDMI hotplug during gameplay; TortOS owns the equivalent handling on
+/* HDMI hotplug during gameplay; TortOS owns the equivalent handling on
  * launcher screens. */
 
 static bool kms_find(void);
@@ -1577,7 +1576,7 @@ static int g_cable_built = -2;      /* hdmi_cable() when the output was found */
 static atomic_int g_output_moved;
 
 /* Whether the launcher's settings are for the screen in use: it notes the
- * screen in /tmp/arcs-settings-output as it sends them. Read as the input
+ * screen in /tmp/arcs-settings-output as it sends them, read as the input
  * takes the move, after any resend made while the game was paused. */
 static bool output_settings_stale(void)
 {
@@ -1593,7 +1592,7 @@ static bool output_settings_stale(void)
 
 static bool g_output_failing;
 
-/* Retry on the next look; log a failure once until it clears */
+/* A failure is retried on the next look and logged once until it clears */
 static void output_failed(const char *what)
 {
 	g_cable_built = -2;
@@ -1602,9 +1601,9 @@ static void output_failed(const char *what)
 	g_output_failing = true;
 }
 
-/* On output change, recreate EGL/GBM surfaces while preserving the context,
- * shaders and textures. Keep the host surface 640x480, mode-set on the next
- * frame and restore panel backlight when leaving HDMI. */
+/* On an output change the EGL/GBM surfaces are recreated; the context,
+ * shaders and textures stay. The host surface stays 640x480, the mode is set on
+ * the next frame, and the panel's backlight returns when leaving HDMI. */
 static void output_follow(void)
 {
 	static uint64_t last;
@@ -1965,7 +1964,7 @@ bool diatom_port_audio_set(const char *name, char *actual, size_t cap)
 		return true;
 	}
 	ok = audio_open(name);
-	/* RikuGame: retry USB stream startup once after 300 ms; some DACs
+	/* RikuGame: USB stream startup is retried once after 300 ms; some DACs
 	 * reject the first attempt even after enumeration settles. */
 	if (!ok && name && !strcmp(name, "usb")) {
 		SDL_Delay(300);
@@ -1982,8 +1981,8 @@ bool diatom_port_audio_set(const char *name, char *actual, size_t cap)
 	return ok;
 }
 
-/* Open audio at session start. Failure is nonfatal: drop samples, report zero
- * capacity to disable rate control and retry at the next start. */
+/* Audio opens at session start. A failure isn't fatal: samples are dropped,
+ * zero capacity turns rate control off, and the next start retries. */
 bool diatom_port_audio_start(void)
 {
 	if (g_audio) return true;
@@ -2030,8 +2029,8 @@ size_t diatom_port_audio_queued(void)
 
 /* ---------- input ----------------------------------------------------------- */
 
-/* Resync held buttons at entry and after SYN_DROPPED so already-held keys do
- * not become new presses. */
+/* Held buttons are resynced at entry and after SYN_DROPPED, so already-held
+ * keys do not become new presses. */
 static void pad_resync(void)
 {
 	unsigned long keys[NLONGS(KEY_MAX)];
@@ -2057,9 +2056,9 @@ static void input_open(void)
 	pad_resync();
 }
 
-/* Latch each volume key's volume/brightness role at key-down until release.
- * Preserve short taps until read and verify held state against the kernel;
- * the host owns stepping/repeat. */
+/* Each volume key's role, volume or brightness, is latched at key-down until
+ * release. Short taps are kept until read, and held state is checked against
+ * the kernel; the host owns stepping and repeat. */
 static const int level_codes[2] = { KEY_VOLUMEUP, KEY_VOLUMEDOWN };
 static struct {
 	bool down;           /* held, by the events */
@@ -2114,9 +2113,9 @@ void diatom_port_input_poll(void)
 		}
 	}
 
-	/* RikuGame: initialize external controllers at the first game to
-	 * avoid startup scanning cost. Keep their held bits separate from
-	 * built-in input resync. */
+	/* RikuGame: external controllers start at the first game, so the
+	 * startup pays no scan; their held bits stay apart from the built-in
+	 * input's resync. */
 	if (!g_ext_on) {
 		g_ext_on = true;
 		pads_init(NULL);
@@ -2257,7 +2256,7 @@ void diatom_port_level_write(diatom_level_kind kind, int pos)
 	}
 }
 
-/* Notify host levels when an output switch restores another volume so the
+/* Host levels hear when an output switch restores another volume, so the
  * next step and launcher event use the refreshed value. */
 bool diatom_port_level_moved(diatom_level_kind kind)
 {
@@ -2336,7 +2335,7 @@ static long long mode_mhz(const drmModeModeInfo *m)
 	return arcs_mode_mhz(m->clock, m->htotal, m->vtotal);
 }
 
-/* Read the requested size from hdmi-mode and feed the connector's modes to
+/* The size requested in hdmi-mode, and the connector's modes fed to
  * arcs_hdmi_pick, shared with the launcher */
 static int hdmi_pick(const drmModeModeInfo *m, int n)
 {
@@ -2362,8 +2361,7 @@ static int hdmi_pick(const drmModeModeInfo *m, int n)
 	return arcs_hdmi_pick(list, n, want_w, want_h);
 }
 
-/* Select HDMI, then DSI, then any connected output, including during hotplug
- * reconfiguration. */
+/* Finds HDMI, then DSI, then any connected output, during hotplug too */
 static bool kms_find(void)
 {
 	drmModeRes *res = drmModeGetResources(g_drm_fd);
@@ -2408,8 +2406,8 @@ static bool kms_find(void)
 	}
 	for (i = 0; i < res->count_crtcs; i++)
 		if (res->crtcs[i] == g_crtc_id) g_crtc_pipe = i;
-	/* Reuse the launcher's exact active HDMI timing at the requested size
-	 * to avoid a visible mode change. */
+	/* The launcher's active HDMI timing, reused at the requested size, so
+	 * no mode change shows. */
 	if (g_on_hdmi && g_crtc_id && (lit = drmModeGetCrtc(g_drm_fd, g_crtc_id))) {
 		if (lit->mode_valid && lit->mode.hdisplay == g_mode.hdisplay &&
 		    lit->mode.vdisplay == g_mode.vdisplay && mode_mhz(&lit->mode) / 1000 ==
@@ -2453,8 +2451,8 @@ bool diatom_port_init(diatom_port_caps *out)
 
 	g_drm_fd = open("/dev/dri/card0", O_RDWR | O_CLOEXEC);
 	if (g_drm_fd < 0) { perror("open /dev/dri/card0"); return false; }
-	/* Release DRM master acquired during device open; reacquire only when
-	 * presentation begins. */
+	/* DRM master, taken by the device open, is dropped until presentation
+	 * begins. */
 	drmDropMaster(g_drm_fd);
 
 	if (!kms_find()) {
@@ -2547,8 +2545,8 @@ void diatom_port_core_named(const char *name, const char *version)
 	arcs_write_whole(CORE_FILE, line);
 }
 
-/* Capture the composed paused output for TortOS, including shader and bezel.
- * Remove the old capture first so failure cannot expose stale content. */
+/* Captures the composed paused output for TortOS, shader and bezel included.
+ * The old capture goes first, so a failure cannot show stale content. */
 void diatom_port_pause_capture(void)
 {
 	unlink(PAUSE_SCREEN);

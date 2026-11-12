@@ -1,6 +1,6 @@
 /* RikuGame controller-device overrides use SETOPT keys rikugame_port<N> with
- * libretro device IDs. Apply after default joypads at load, or immediately
- * while running; clear overrides at game end. This carries multitaps through
+ * libretro device IDs. They apply after default joypads at load, or at once
+ * while running, and clear at game end. This carries multitaps through
  * the existing option transport. */
 #ifndef RIKUGAME_PORTS_H
 #define RIKUGAME_PORTS_H

@@ -661,7 +661,7 @@ static int16_t cb_input_state(unsigned port, unsigned device,
 	int b;
 
 	(void)index;
-	/* RikuGame: route players 2-4 through identity mapping. */
+	/* RikuGame: players 2-4 go through identity mapping */
 	if (port >= 1 && port <= 3 && device == RETRO_DEVICE_JOYPAD) {
 		uint32_t p = diatom_port_input_state_player((int)port);
 

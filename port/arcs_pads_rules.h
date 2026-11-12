@@ -5,7 +5,7 @@
  * decides. test/pads_rules_test.c (make check) runs it on made-up pads.
  *
  * The same file in diatom (port/arcs_pads_rules.h) and TortOS
- * (src/device/arcs_pads_rules.h): keep the two identical (check-pads).
+ * (src/device/arcs_pads_rules.h), identical (check-pads).
  *
  * The files, all in /tmp, so a reboot starts with no players:
  *
@@ -64,7 +64,7 @@
 /* Who has each player this session, gone or not: a key, PADS_NOBODY, or "" */
 typedef char pads_claims[PADS_PLAYERS][PADS_KEY];
 
-/* Build a pad's key from its GUID, unique id ("" or NULL for none) and name */
+/* A pad's key from its GUID, unique id ("" or NULL for none) and name */
 static inline void pads_rule_key(const char *guid, const char *uniq, const char *name, char *out)
 {
 	char u[48];
@@ -76,7 +76,7 @@ static inline void pads_rule_key(const char *guid, const char *uniq, const char 
 	snprintf(out, PADS_KEY, "%s%s%s %s", guid, u[0] ? "/" : "", u, name ? name : "");
 }
 
-/* Return the name part of a key */
+/* The name part of a key */
 static inline const char *pads_rule_name(const char *key)
 {
 	const char *sp = strchr(key, ' ');
@@ -84,7 +84,7 @@ static inline const char *pads_rule_name(const char *key)
 	return sp ? sp + 1 : key;
 }
 
-/* Ignore the built-in controls (read by the device file) and controller
+/* Not pads: the built-in controls (read by the device file) and controller
  * sensor and touchpad subdevices, which SDL lists as separate joysticks
  * without gamepad buttons. */
 static inline bool pads_rule_skip(const char *name)
@@ -93,7 +93,7 @@ static inline bool pads_rule_skip(const char *name)
 	                strstr(name, "Touchpad"));
 }
 
-/* Return the player a key claimed this session, or -1 */
+/* The player a key claimed this session, or -1 */
 static inline int pads_rule_claimed(pads_claims c, const char *key)
 {
 	int p;
@@ -103,9 +103,9 @@ static inline int pads_rule_claimed(pads_claims c, const char *key)
 	return -1;
 }
 
-/* Reuse an existing identity's claim; duplicate observations during reconnect
- * must not allocate a second player. Otherwise take player 1 if no pad has
- * joined it, else the first free of 2 to 4. -1 when all four are taken. */
+/* An identity keeps its claim, so a pad seen twice while reconnecting gets no
+ * second player. A new one takes player 1 if no pad has joined it, else the
+ * first free of 2 to 4; -1 when all four are taken. */
 static inline int pads_rule_claim(pads_claims c, const char *key)
 {
 	int p = pads_rule_claimed(c, key);
@@ -117,9 +117,9 @@ static inline int pads_rule_claim(pads_claims c, const char *key)
 	return p;
 }
 
-/* Clear every claim so pads join again by pressing: at the first game and
- * when Ext. Cont. Joins As changes. With first 2, hold player 1 for the
- * built-in controls so the first pad pressed is player 2; otherwise it joins
+/* Clears every claim so pads join again by pressing: at the first game and
+ * when Ext. Cont. Joins As changes. With first 2, player 1 is held for
+ * the built-in controls, so the first pad pressed is player 2; otherwise it joins
  * player 1 beside them. */
 static inline void pads_rule_reset(pads_claims c, int first)
 {
@@ -127,13 +127,13 @@ static inline void pads_rule_reset(pads_claims c, int first)
 	if (first == 2) snprintf(c[0], PADS_KEY, "%s", PADS_NOBODY);
 }
 
-/* Parse /tmp/arcs-pads-first: 2, or 1 for anything else, missing included */
+/* /tmp/arcs-pads-first: 2, or 1 for anything else, missing included */
 static inline int pads_rule_first(const char *text)
 {
 	return text && atoi(text) == 2 ? 2 : 1;
 }
 
-/* Apply Reassign in three steps: begin clears every claim; each
+/* Reassign, in three steps: begin clears every claim; each
  * /tmp/arcs-pads-assign line, "N<tab>KEY", gives a player its pad, skipping
  * malformed lines and keys already given so a pad has one player; end holds
  * player 1 for the built-in controls when no line gave it a pad. */
@@ -166,7 +166,7 @@ static inline void pads_rule_assign_end(pads_claims c)
 	if (!c[0][0]) snprintf(c[0], PADS_KEY, "%s", PADS_NOBODY);
 }
 
-/* Format one /tmp/arcs-pads line; return 0 when the player has nothing to
+/* Formats one /tmp/arcs-pads line; 0 when the player has nothing to
  * write (no claim, or player 1 held for the built-in controls) */
 static inline int pads_rule_status_line(char *buf, size_t n, int player, bool there, const char *key)
 {
@@ -174,7 +174,7 @@ static inline int pads_rule_status_line(char *buf, size_t n, int player, bool th
 	return snprintf(buf, n, "%d\t%d\t%s\n", player + 1, there ? 1 : 0, key);
 }
 
-/* Parse one /tmp/arcs-pads line into player (from 0), connected and key;
+/* One /tmp/arcs-pads line, parsed into player (from 0), connected and key;
  * false for a malformed line */
 static inline bool pads_rule_status_parse(const char *line, int *player, bool *there,
                                    char *key, size_t kn)
@@ -192,15 +192,15 @@ static inline bool pads_rule_status_parse(const char *line, int *player, bool *t
 	return true;
 }
 
-/* Report a lost pad only for a claimed player during play. Suppress loss
- * reports for pads removed while paused; the launcher already observed them
- * and may have reassigned players. */
+/* A lost pad is reported only for a claimed player during play, not for pads
+ * removed while paused: the launcher already saw them and may have reassigned
+ * players. */
 static inline bool pads_rule_lost(int player, bool paused)
 {
 	return player >= 0 && !paused;
 }
 
-/* Route a claimed pad's buttons: player 1's into p1 with the built-in
+/* A claimed pad's buttons: player 1's into p1 with the built-in
  * controls, players 2 to 4's into bits[player]. MENU from any claimed pad
  * goes to p1 so Home or Guide opens the menu for whoever presses it; an
  * unclaimed pad (-1) sends nothing. */

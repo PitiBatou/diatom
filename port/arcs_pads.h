@@ -1,6 +1,6 @@
 /* RikuGame: SDL controller support shared byte-for-byte between
- * diatom/port/arcs_pads.h and TortOS/src/device/arcs_pads.h. Apply community
- * mappings, then local overrides; map buttons by position and Guide to MENU.
+ * diatom/port/arcs_pads.h and TortOS/src/device/arcs_pads.h. Community
+ * mappings apply, then local overrides; buttons map by position, Guide to MENU.
  * With ARCS_PADS_CLAIM, presses claim players 1-4 and reconnecting pads
  * retain their claims; otherwise all pads combine as player 1. Claim rules
  * and the files shared with the launcher are in arcs_pads_rules.h. */
@@ -80,9 +80,9 @@ static void pads_layouts(const char *path)
 	if (n >= 0) fprintf(stderr, "pads: %d layouts from %s\n", n, path);
 }
 
-/* Initialize once before polling. Load the selected mapping database, then
- * sibling rikugame.txt overrides. Missing files are allowed. Disable SDL
- * signal handlers because the caller owns them. */
+/* Runs once before polling: loads the selected mapping database, then the
+ * sibling rikugame.txt overrides; missing files are allowed. SDL's signal
+ * handlers stay off, since the caller owns them. */
 static void pads_init(const char *db)
 {
 	SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
@@ -121,8 +121,8 @@ static int pads_slot(SDL_JoystickID id)
 	return -1;
 }
 
-/* Build identity from GUID, optional evdev EVIOCGUNIQ and name. Include the
- * unique ID to distinguish same-model controllers when one is available. */
+/* A pad's identity: GUID, evdev EVIOCGUNIQ when there is one, and name. The
+ * unique ID tells same-model controllers apart. */
 static void pads_key(int index, const char *guid, const char *name, char *out)
 {
 	char uniq[48] = "";
@@ -137,7 +137,7 @@ static void pads_key(int index, const char *guid, const char *name, char *out)
 	pads_rule_key(guid, uniq, name, out);
 }
 
-/* Publish claimed players to PADS_FILE, written whole. Only where players are
+/* Claimed players, written whole to PADS_FILE. Only where players are
  * claimed. */
 static void pads_write(void)
 {
@@ -236,7 +236,7 @@ static void pads_gone(int k)
 	pads_write();        /* its claim stays, its pad shows gone */
 }
 
-/* Open any pad not open yet; close any gone. Looked for once a second: the
+/* Opens any pad not open yet and closes any gone. Looked for once a second: the
  * frames between cost a pass over a short list. */
 static void pads_scan(void)
 {

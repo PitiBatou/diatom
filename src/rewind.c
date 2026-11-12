@@ -47,8 +47,8 @@ static size_t same_until(const uint8_t *a, const uint8_t *b, size_t i, size_t n)
 	return i;
 }
 
-/* Encode records as equal-byte skip, changed-byte count and XOR payload. End
- * a changed run only after at least four equal bytes to amortize record
+/* Records are an equal-byte skip, a changed-byte count and an XOR payload. A
+ * changed run ends only after at least four equal bytes, to amortize record
  * overhead. */
 size_t diatom_rewind_encode(const uint8_t *prev, const uint8_t *next, size_t n,
                             uint8_t *out)
@@ -140,7 +140,7 @@ static void ring_push(const uint8_t *data, size_t len)
 		at = nw->off + nw->len;
 		if (at + len > g_arena_sz) at = 0;
 	}
-	/* Drop the oldest while they lie where this one goes */
+	/* The oldest go while they lie where this one goes */
 	while (g_count) {
 		rec *old = rec_at(0);
 

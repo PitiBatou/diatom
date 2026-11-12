@@ -1368,14 +1368,14 @@ static int run_session_inner(const diatom_session *sn)
 	 * which is still unused, and a launcher that knows to ask. Digital-only
 	 * input removes axes, not device types. */
 	g_core->set_controller_port_device(0, RETRO_DEVICE_JOYPAD);
-	/* RikuGame: initialize ports 1-3 as joypads for players 2-4. */
+	/* RikuGame: ports 1-3 start as joypads for players 2-4 */
 	{
 		unsigned p;
 
 		for (p = 1; p <= 3; p++)
 			g_core->set_controller_port_device(p, RETRO_DEVICE_JOYPAD);
 	}
-	/* RikuGame: apply multitap overrides after default joypads. */
+	/* RikuGame: multitap overrides apply after default joypads */
 	rg_ports_start(g_core);
 
 	/* SRAM first: it is the game's own data and is not optional. A state, if
@@ -1987,8 +1987,8 @@ static int run_session_inner(const diatom_session *sn)
 	if (sn->preview && write_preview(sn->preview))
 		diatom_proto_send("PREVIEW\tpath=%s", sn->preview);
 
-	diatom_rewind_stop();   /* RikuGame: release rewind memory and log its summary. */
-	rg_ports_stop();        /* RikuGame: clear controller-device overrides at game end. */
+	diatom_rewind_stop();   /* RikuGame: frees rewind memory, logs its summary */
+	rg_ports_stop();        /* RikuGame: clears controller-device overrides */
 	rg_ntsc_stop();         /* RikuGame: and with no NTSC look */
 
 	if (fast_frames)

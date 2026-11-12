@@ -65,7 +65,7 @@ static const unsigned char bright_ladder[] = {
 #define OUTPUT_MOVED_FILE    "/tmp/arcs-output-moved"
 #define HDMI_MOVED_FILE      "/tmp/arcs-hdmi-moved"
 
-/* Write text to path.new and rename it over path, so a reader sees the old
+/* Writes text to path.new and renames it over path, so a reader sees the old
  * file or the new one, never part of one. False on any failure, the old file
  * left as it was. */
 static inline bool arcs_write_whole(const char *path, const char *text)
@@ -83,7 +83,7 @@ static inline bool arcs_write_whole(const char *path, const char *text)
 	return false;
 }
 
-/* Read cached HDMI connector state without probing the monitor: 1 connected,
+/* Cached HDMI connector state, read without probing the monitor: 1 connected,
  * 0 disconnected, -1 unavailable. */
 static inline int arcs_hdmi_status(void)
 {
@@ -98,8 +98,8 @@ static inline int arcs_hdmi_status(void)
 	return !strncmp(buf, "connected", 9);
 }
 
-/* Debounce cable changes for one second. Accept the first reading, or one
- * after a polling gap of a second or more, at once: the cable has settled. */
+/* Cable changes, debounced for one second. The first reading, or one after a
+ * polling gap of a second or more, counts at once: the cable has settled. */
 typedef struct { int stable, cand; unsigned long since, last; } arcs_cable;
 #define ARCS_CABLE_INIT { -2, -2, 0, 0 }
 
@@ -122,7 +122,7 @@ static inline int arcs_cable_step(arcs_cable *c, int raw, unsigned long now_ms)
 /* An HDMI mode as the pick needs it, filled from either side's DRM type */
 typedef struct { int w, h; long long mhz; bool interlaced, preferred; } arcs_mode;
 
-/* Refresh in mHz from the pixel clock (kHz) and the totals; 0 if unknown */
+/* Refresh rate in mHz from the pixel clock (kHz) and the totals; 0 if unknown */
 static inline long long arcs_mode_mhz(int clock_khz, int htotal, int vtotal)
 {
 	long long total = (long long)htotal * vtotal;
@@ -130,7 +130,7 @@ static inline long long arcs_mode_mhz(int clock_khz, int htotal, int vtotal)
 	return total ? clock_khz * 1000000LL / total : 0;
 }
 
-/* Choose the requested size, then 720p, then 1080p, progressive only and
+/* Picks the requested size, then 720p, then 1080p, progressive only and
  * nearest 60 Hz; else the preferred mode; else the first. */
 static inline int arcs_hdmi_pick(const arcs_mode *m, int n, int want_w, int want_h)
 {

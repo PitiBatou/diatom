@@ -1,6 +1,6 @@
 /* RikuGame rewind stores XOR/RLE state deltas and the latest full state in
  * RAM. MENU+L1 cycles 1x-4x and off; rewind and fast forward are exclusive.
- * Emit REWIND x=N and stop at the oldest state. Defaults:
+ * It emits REWIND x=N and stops at the oldest state. Defaults:
  * DIATOM_REWIND_EVERY=1 frame, DIATOM_REWIND_MB=32,
  * DIATOM_REWIND_MAX_KB=2048; DIATOM_REWIND=0 disables it. See RIKUGAME.md for
  * host hooks and benchmarks. */
@@ -40,7 +40,7 @@ void diatom_rewind_released(void);
 void diatom_rewind_stop(void);
 
 /* Encode the XOR delta between two n-byte states into out (capacity n + n/64
- * + 16). Return encoded length. Applying the same delta converts either state
+ * + 16) and returns its length. Applying the same delta converts either state
  * into the other. */
 size_t diatom_rewind_encode(const uint8_t *prev, const uint8_t *next, size_t n,
                             uint8_t *out);
