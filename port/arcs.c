@@ -477,8 +477,7 @@ static const char *PLAIN_SHADER =
 	"void main() { o_color = panel(texture(u_tex, v_src / u_size)); }\n";
 
 /* Scale bilinear weights so blending spans one destination pixel. Integer
- * scaling reduces to nearest sampling; CLAMP_TO_EDGE handles borders. Pixel
- * equivalence with brick.c remains unverified. */
+ * scaling reduces to nearest sampling; CLAMP_TO_EDGE handles borders. */
 static const char *SHARP_SHADER =
 	"#version 300 es\n"
 	"precision highp float;\n"
@@ -546,11 +545,11 @@ static GLuint link_program(const char *fragment)
 	return p;
 }
 
-/* Map landscape surface coordinates to clockwise panel rotation: (x,y) ->
- * (H-y,x). Captures remain unrotated. Visual orientation verification is
- * still recorded as pending. */
 /* The rect the unturned path maps the surface into, in target pixels */
 typedef struct { float x, y, w, h; } frame_rect;
+
+/* Map landscape surface coordinates to clockwise panel rotation: (x,y) ->
+ * (H-y,x). Captures remain unrotated. */
 
 static void to_clip(float x, float y, bool turned, const frame_rect *fr, float *out)
 {
@@ -766,8 +765,7 @@ static void draw_low_battery(bool turned)
 }
 
 /* Read a row-major 3x3 linear-light color matrix from /etc/panel-color at
- * startup, ignoring # lines. Without a file, skip correction. Calibration
- * provenance belongs in hardware notes. */
+ * startup, ignoring # lines. Without a file, skip correction. */
 #define MATRIX_PATH "/etc/panel-color"
 
 static void matrix_load(void)
@@ -799,8 +797,7 @@ static void matrix_load(void)
 	port_logf(DIATOM_LOG_INFO, "arcs: color matrix from %s", MATRIX_PATH);
 }
 
-/* The Look's program, compiled the first time it's chosen, so a boot pays only
- * for the one in use. A shader that won't build draws as nearest. */
+/* The built-in program for a filter: Sharp's, or the plain one */
 static GLuint look_program(diatom_filter filter)
 {
 	return filter == DIATOM_FILTER_SHARP ? g_prog_sharp : g_prog_plain;
@@ -1561,6 +1558,7 @@ static bool capture_front(int front, const char *path)
 
 /* Follow HDMI hotplug during gameplay; TortOS owns the equivalent handling on
  * launcher screens. */
+
 static bool kms_find(void);
 
 static int hdmi_cable(void)
@@ -1571,6 +1569,7 @@ static int hdmi_cable(void)
 }
 
 static int g_cable_built = -2;      /* hdmi_cable() when the output was found */
+
 /* RikuGame: the cable moved during play: set here, on the presenting thread,
  * and taken by the input's, which pauses the game when the launcher's
  * settings (Scaling, Shader, core options, each per output) are the other

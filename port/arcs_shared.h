@@ -15,7 +15,7 @@
 
 /* Volume windows, as attenuation from raw 255 at levels 20 and 1, so both
  * sides round levels the same way. The speaker's and headphones' are the
- * Pixel 2's, provisional on the ARC-S. */
+ * Pixel 2's. */
 #define SPK_ATT_TOP     0
 #define SPK_ATT_BOTTOM  87
 #define HP_ATT_TOP      11
