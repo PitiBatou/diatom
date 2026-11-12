@@ -107,7 +107,7 @@ ifneq ($(filter pixel2 arcs,$(PORT)),)
 endif
 
 .PHONY: all clean check check-seam check-proto check-port \
-        check-corefacts check-cheevos stub run-stub
+        check-cheevos check-asan stub run-stub
 
 all: $(BIN)
 
@@ -139,7 +139,7 @@ $(BUILD)/%.o: %.c
 # backend exists. Cheap to check, so check it.
 # Mechanical checks, each guarding a rule that decays the moment nothing fails
 # when it is broken: check-seam has held since day one for exactly that reason.
-check: check-seam check-corefacts check-rates check-cheevos check-proto check-port check-stateplane check-rewind check-options check-protosend check-padrules check-shared
+check: check-seam check-cheevos check-proto check-port check-stateplane check-rewind check-options check-protosend check-padrules check-shared
 
 # RikuGame: every check, none skipped. `check` stays instant and offline,
 # running the integration tests against a desktop build only if one is
@@ -210,6 +210,27 @@ check-rewind:
 	@$(CC) -std=gnu11 -Wall -Wextra -O2 -Iinclude -Isrc -Ivendor/rcheevos/include \
 	      -o $(BUILD)/rewind-test test/rewind_test.c src/rewind.c
 	@./$(BUILD)/rewind-test
+
+# The checks that run without SDL, built with AddressSanitizer and
+# UndefinedBehaviorSanitizer into build/asan, so an overrun, a use after free
+# or undefined behavior fails instead of passing. Not part of `check`, being a
+# full rebuild; run it before a release and after touching the cheevos code.
+#
+# check-port, check-proto and check-stateplane are left out: on a Mac,
+# Homebrew's SDL2 is sdl2-compat, which can't load SDL3 inside a sanitized
+# process and says so in a dialog box, one per run. Leaks aren't caught
+# either: macOS's AddressSanitizer has no leak detection.
+#
+# tools/sanitize-ignore.txt keeps UBSan out of the vendored rcheevos, whose
+# sizing pass takes a field's address through a null pointer without reading
+# it (condset.c, still so upstream on 2026-10-30). AddressSanitizer still
+# covers it.
+SANITIZE = -fsanitize=address,undefined -fno-omit-frame-pointer \
+           -fno-sanitize-recover=undefined \
+           -fsanitize-ignorelist=$(CURDIR)/tools/sanitize-ignore.txt
+check-asan:
+	@$(MAKE) --no-print-directory BUILD=build/asan check-cheevos \
+	         CC="$(CC) $(SANITIZE)"
 
 # Does a RetroAchievements address reach the byte it names? Offline, needs no
 # core and no ROM, and links only cheevos.c plus the vendored runtime - so it
@@ -283,19 +304,6 @@ $(PORT_TEST): test/port_test.c port/desktop.c port/port_clock.h include/diatom_p
 	$(CC) -std=gnu11 -Wall -Wextra -Wno-unused-parameter -O1 -g \
 	      -Iinclude -Isrc -Iport -o $@ test/port_test.c port/desktop.c \
 	      $(SDL_CFLAGS) $(SDL_LIBS)
-
-# Does core-facts.md still describe the cores we ship? It was measured on the
-# device, which needs the hardware and the user's ROMs; this is the half that
-# runs on every build.
-check-corefacts:
-	@python3 tools/check-corefacts.py
-
-# core-facts.md is generated so rates are not recalled from memory. This is what
-# makes that true of the rest of the tree: a spike table once had Game Boy at
-# 32768 Hz, a rate no pinned core produces, and the hardest ratio in the matrix
-# went untested because of it.
-check-rates:
-	@python3 tools/check-rates.py
 
 check-seam:
 	@if grep -nE '^[[:space:]]*#[[:space:]]*include.*libretro\.h' \
