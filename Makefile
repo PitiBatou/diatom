@@ -159,11 +159,11 @@ TORTOS_SRC ?= ../TortOS
 .PHONY: check-pads
 check-pads:
 	@if [ -f $(TORTOS_SRC)/src/device/arcs_pads.h ]; then \
-		for h in arcs_pads.h arcs_pads_rules.h; do \
+		for h in arcs_pads.h arcs_pads_rules.h arcs_shared.h; do \
 			cmp port/$$h $(TORTOS_SRC)/src/device/$$h || { \
 				echo "check-pads: port/$$h differs from $(TORTOS_SRC)/src/device/$$h"; exit 1; }; \
 		done; \
-		echo "ok: arcs_pads.h and arcs_pads_rules.h are the same as TortOS's"; \
+		echo "ok: arcs_pads.h, arcs_pads_rules.h and arcs_shared.h are the same as TortOS's"; \
 	else echo "check-pads: skipped, no TortOS at $(TORTOS_SRC)"; fi
 
 # RikuGame: the ARC-S controllers' rules (port/arcs_pads_rules.h) on made-up

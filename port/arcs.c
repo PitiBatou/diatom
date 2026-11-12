@@ -33,6 +33,7 @@
 #include "port_clock.h"
 #include "port_cpufreq.h"
 #define ARCS_PADS_CLAIM             /* this side feeds the game: players claimed */
+#include "arcs_shared.h"     /* RikuGame: what the launcher and Diatom share */
 #include "arcs_pads.h"      /* RikuGame: external controllers */
 
 #define AUDIO_RATE 48000
@@ -160,31 +161,7 @@ struct dm_ctl_elem_value {
 #define GAIN_CTL     "Master Playback Volume"
 #define GAIN_LEVELS  20         /* what the USER moves in: 20 steps of 5% */
 
-/* Represent volume windows as attenuation from raw 255 so launcher and port
- * share ladder rounding. Pixel 2 reference endpoints: speaker 172-255,
- * headphones 76-244; raw 0 is minimum gain. The ARC-S's are still to be set
- * by ear. Match TortOS's ARC-S windows. */
-/* ARC-S inherits Pixel 2 volume windows provisionally; verify on this
- * hardware and update TortOS's matching values together. */
 #define GAIN_RAW_MAX    255
-#define SPK_ATT_TOP     0
-#define SPK_ATT_BOTTOM  87
-#define HP_ATT_TOP      11
-#define HP_ATT_BOTTOM   188
-
-/* USB Playback Volume is a launcher-created RK817-card software control ahead
- * of pcm.usb. Use the shared headphone window; the DAC's hardware gain stays
- * at full. */
-#define USB_CTL         "USB Playback Volume"
-#define USB_ATT_TOP     11
-#define USB_ATT_BOTTOM  188
-
-/* HDMI Playback Volume is a launcher-created software control ahead of
- * pcm.hdmi. Its provisional window spans 0 to -40 dB; keep launcher and port
- * values aligned. */
-#define HDMI_CTL        "HDMI Playback Volume"
-#define HDMI_ATT_TOP    0
-#define HDMI_ATT_BOTTOM 107
 
 static bool g_muted;                /* the launcher's */
 static int  g_mixer_fd = -1;
@@ -192,13 +169,8 @@ static int  g_level = -1;           /* the position last read or written; -1 non
 
 /* Backlight uses /sys/class/backlight/backlight, range 0-255. The inherited
  * Pixel 2 ladder starts at 17 and uses geometric steps. */
-/* ARC-S has linear kernel brightness levels. Verify the inherited
- * floor/ladder on this panel and keep TortOS's ladder identical. */
 #define BACKLIGHT "/sys/class/backlight/backlight/brightness"
 #define BACKLIGHT_POWER "/sys/class/backlight/backlight/bl_power"
-static const unsigned char bright_ladder[] = {
-	17, 22, 28, 36, 46, 58, 74, 95, 122, 156, 199, 255
-};
 #define BRIGHT_LEVELS ((int)(sizeof bright_ladder / sizeof bright_ladder[0]) - 1)
 
 /* ---------- input ----------------------------------------------------------- */
@@ -395,7 +367,6 @@ static void gain_apply(void)
  * change (TortOS's src/device/arcs.c writes and reads the same file, the
  * same way: change one, change the other). One line, "spk=N hp=N hdmi=N usb=N",
  * -1 for a level not known yet. */
-#define LEVELS_FILE "/tmp/arcs-levels"
 
 static bool g_level_moved;          /* the level changed under the host: see diatom_port_level_moved */
 
@@ -979,7 +950,7 @@ static void bezel_refresh(void)
 	last = now;
 	/* The panel's overlay or HDMI's, each its own file from TortOS's arcs.c: an HDMI
 	 * one is a 16:9 picture with its window in 1920x1080 pixels, whatever the mode. */
-	if ((f = fopen(g_on_hdmi ? "/tmp/arcs-bezel-hdmi" : "/tmp/arcs-bezel", "r"))) {
+	if ((f = fopen(g_on_hdmi ? BEZEL_HDMI_FILE : BEZEL_FILE, "r"))) {
 		if (!fgets(line, sizeof line, f)) line[0] = '\0';
 		fclose(f);
 		line[strcspn(line, "\n")] = '\0';
@@ -1632,7 +1603,7 @@ static int g_output_moved;
  * takes the move, after any resend made while the game was paused. */
 static bool output_settings_stale(void)
 {
-	FILE *f = fopen("/tmp/arcs-settings-output", "r");
+	FILE *f = fopen(SETTINGS_OUTPUT_FILE, "r");
 	int was = -1;
 
 	if (f) {
@@ -1663,9 +1634,9 @@ static void output_follow(void)
 	int cable;
 	/* The launcher's menu chose another HDMI mode while the game was paused:
 	 * checked before any frame goes up on the old surface. */
-	bool moved = access("/tmp/arcs-hdmi-moved", F_OK) == 0;
+	bool moved = access(HDMI_MOVED_FILE, F_OK) == 0;
 
-	if (moved) unlink("/tmp/arcs-hdmi-moved");
+	if (moved) unlink(HDMI_MOVED_FILE);
 	if (!moved && now - last < 250000) return;
 	last = now;
 	cable = hdmi_cable();
@@ -2193,7 +2164,7 @@ void diatom_port_input_poll(void)
 		 * opens the menu as it lets go, which sends them too: no note */
 		if (__atomic_exchange_n(&g_output_moved, 0, __ATOMIC_ACQ_REL) && !menu_held &&
 		    output_settings_stale()) {
-			FILE *f = fopen("/tmp/arcs-output-moved", "w");
+			FILE *f = fopen(OUTPUT_MOVED_FILE, "w");
 
 			if (f) fclose(f);
 			port_logf(DIATOM_LOG_INFO, "arcs: paused for the %s's settings",
@@ -2598,17 +2569,16 @@ bool diatom_port_should_quit(void) { return false; }
 /* The running core's name and version, for TortOS's in-game Info (its arcs.c). */
 void diatom_port_core_named(const char *name, const char *version)
 {
-	FILE *f = fopen("/tmp/arcs-core.new", "w");
+	FILE *f = fopen(CORE_FILE ".new", "w");
 
 	if (!f) return;
 	fprintf(f, "%s %s\n", name, version);
 	fclose(f);
-	rename("/tmp/arcs-core.new", "/tmp/arcs-core");
+	rename(CORE_FILE ".new", CORE_FILE);
 }
 
 /* Capture the composed paused output for TortOS, including shader and bezel.
  * Remove the old capture first so failure cannot expose stale content. */
-#define PAUSE_SCREEN "/tmp/arcs-pause-screen.bmp"
 void diatom_port_pause_capture(void)
 {
 	unlink(PAUSE_SCREEN);
