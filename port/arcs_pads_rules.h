@@ -1,4 +1,4 @@
-/* RikuGame: the rules of the ARC-S's external controllers, apart from SDL
+/* The rules of the ARC-S's external controllers, apart from SDL
  * and the files: who a pad is (its key), which devices are not pads, which
  * player a pad claims, what Reassign's lines mean, and the line format of
  * the players' file. arcs_pads.h finds the pads and moves the files; this

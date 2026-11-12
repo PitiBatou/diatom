@@ -1,4 +1,4 @@
-/* RikuGame: an NTSC look for PicoDrive and Beetle SuperGrafx. See
+/* An NTSC look for PicoDrive and Beetle SuperGrafx. See
  * src/rikugame_ntsc.h. */
 #include <stdio.h>
 #include <stdlib.h>

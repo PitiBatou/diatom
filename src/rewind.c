@@ -1,4 +1,4 @@
-/* RikuGame: rewind. See src/rewind.h. */
+/* Rewind. See src/rewind.h. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

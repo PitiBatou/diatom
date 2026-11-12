@@ -7,7 +7,7 @@
 #   make                 desktop build (SDL2), the development target
 #   make PORT=brick      device build for the TrimUI Brick
 #   make PORT=pixel2     device build for the GKD Pixel 2
-#   make PORT=arcs       device build for the Anbernic RG ARC-S
+# RikuGame:   make PORT=arcs       device build for the Anbernic RG ARC-S
 #                        All three built by plastron's Buildroot, which
 #                        supplies CC and the libraries
 
@@ -27,6 +27,7 @@ LDFLAGS += -lz
 # Objects live under build/$(PORT)/ so host and cross builds cannot collide:
 # a leftover x86 main.o in a device link fails late and confusingly.
 BUILD := build/$(PORT)
+# RikuGame
 SRC   := src/main.c src/cheevos.c src/core.c src/env.c src/scale.c src/audio.c src/save.c src/proto.c src/options.c src/zip.c src/levels.c src/rewind.c src/rikugame_ports.c src/rikugame_ntsc.c port/$(PORT).c
 OBJ   := $(SRC:%.c=$(BUILD)/%.o)
 BIN   := $(BUILD)/diatom
@@ -94,6 +95,7 @@ ifeq ($(PORT),brick)
   LDFLAGS += $(shell $(PKG_CONFIG) --libs sdl2) -lm -ldl -lpthread
 endif
 
+# RikuGame
 ifneq ($(filter pixel2 arcs,$(PORT)),)
   # GKD Pixel 2, and the RG ARC-S, the same system on another board. Built
   # inside plastron's Buildroot, which sets CC and puts a
@@ -126,6 +128,7 @@ $(STUB): test/stubcore.c
 run-stub: $(BIN) $(STUB)
 	./$(BIN) --core $(STUB)
 
+# RikuGame
 $(BIN): $(OBJ) $(RC_OBJ) $(NTSC_OBJ)
 	@mkdir -p $(BUILD)
 	$(CC) -o $@ $(OBJ) $(RC_OBJ) $(NTSC_OBJ) $(LDFLAGS)
@@ -145,11 +148,13 @@ check: check-seam check-cheevos check-proto check-port check-stateplane check-re
 # running the integration tests against a desktop build only if one is
 # there; this builds the desktop diatom and the stub core first, so on a fresh
 # checkout nothing passes by not running. Then the ARC-S's shared controller
-# file against TortOS's copy (check-pads).
+# file against TortOS's copy (check-pads), and the markers on our changes to
+# upstream files (tools/rikugame-marks.py).
 .PHONY: check-all
 check-all:
 	$(MAKE) --no-print-directory PORT=desktop build/desktop/diatom build/desktop/stubcore.so
 	$(MAKE) --no-print-directory PORT=desktop check check-pads
+	python3 tools/rikugame-marks.py
 
 # RikuGame: port/arcs_pads.h and arcs_pads_rules.h are one file each with
 # TortOS's in src/device/. Compared when TortOS is beside this checkout
@@ -242,6 +247,7 @@ CHEEVOS_TEST := $(BUILD)/cheevos-test
 check-cheevos: $(CHEEVOS_TEST)
 	@./$(CHEEVOS_TEST)
 
+# RikuGame: -lm for fmod
 $(CHEEVOS_TEST): test/cheevos_test.c src/cheevos.c $(RC_OBJ)
 	@mkdir -p $(BUILD)
 	$(CC) -std=gnu11 -Wall -Wextra -Wno-unused-parameter -O2 \
@@ -338,6 +344,7 @@ $(TOOLS_DIR)/allocwatch.o: tools/allocwatch.c
 	@mkdir -p $(TOOLS_DIR)
 	$(CC) $(CFLAGS) -c -o $@ $<
 
+# RikuGame
 $(CONFORM): $(OBJ) $(RC_OBJ) $(NTSC_OBJ) $(TOOLS_DIR)/allocwatch.o
 	$(CC) -o $@ $^ $(LDFLAGS) \
 	  -Wl,--wrap=malloc -Wl,--wrap=calloc -Wl,--wrap=realloc -Wl,--wrap=free
@@ -349,4 +356,5 @@ conform: $(CONFORM)
 # would otherwise become the default goal, and `make` would silently build one
 # object and stop - which it did, on 2026-08-26, and looked exactly like the
 # docker mtime staleness it was added to prevent.
+# RikuGame
 -include $(OBJ:.o=.d) $(RC_OBJ:.o=.d) $(NTSC_OBJ:.o=.d)

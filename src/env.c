@@ -32,6 +32,7 @@ void diatom_env_suppress(uint32_t mask)
 	g_suppress = mask;
 }
 
+/* RikuGame */
 static unsigned g_rotation;
 
 unsigned diatom_env_rotation(void)
@@ -234,6 +235,7 @@ static bool env_cb(unsigned cmd, void *data)
 	case MASK(RETRO_ENVIRONMENT_GET_CAN_DUPE):
 		*(bool *)data = true;
 		return true;
+	/* RikuGame */
 	case MASK(RETRO_ENVIRONMENT_SET_ROTATION): {
 		/* The game's own turn (a vertical arcade game), on top of whatever the
 		 * port does for its panel: taken only by a port that can draw it, and
@@ -372,7 +374,7 @@ static void cb_input_poll(void)
  * Order matches the enum. */
 static const char *const button_names[DIATOM_BTN_COUNT] = {
 	"up", "down", "left", "right", "a", "b", "x", "y",
-	"l1", "r1", "l2", "r2", "select", "start", "c", "z", "menu"
+	"l1", "r1", "l2", "r2", "select", "start", "c", "z", "menu"   /* RikuGame */
 };
 
 /* Canonical Diatom buttons -> retropad. Near-identity by design; its purpose is
@@ -396,6 +398,7 @@ static int button_map[DIATOM_BTN_COUNT] = {
 	[DIATOM_BTN_R2]     = RETRO_DEVICE_ID_JOYPAD_R2,
 	[DIATOM_BTN_SELECT] = RETRO_DEVICE_ID_JOYPAD_SELECT,
 	[DIATOM_BTN_START]  = RETRO_DEVICE_ID_JOYPAD_START,
+	/* RikuGame */
 	[DIATOM_BTN_C]      = RETRO_DEVICE_ID_JOYPAD_R3,
 	[DIATOM_BTN_Z]      = RETRO_DEVICE_ID_JOYPAD_L3,
 	[DIATOM_BTN_MENU]   = -1,          /* Diatom's own; never reaches a core */

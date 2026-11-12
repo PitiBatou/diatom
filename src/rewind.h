@@ -1,4 +1,4 @@
-/* RikuGame rewind stores XOR/RLE state deltas and the latest full state in
+/* Rewind stores XOR/RLE state deltas and the latest full state in
  * RAM. MENU+L1 cycles 1x-4x and off; rewind and fast forward are exclusive.
  * It emits REWIND x=N and stops at the oldest state. Defaults:
  * DIATOM_REWIND_EVERY=1 frame, DIATOM_REWIND_MB=32,

@@ -1,4 +1,4 @@
-/* RikuGame: the controller on each port. See src/rikugame_ports.h. */
+/* The controller on each port. See src/rikugame_ports.h. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

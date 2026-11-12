@@ -261,9 +261,9 @@ bool diatom_core_start(diatom_core *c, const char *rom_path)
 	 * cores unzip for themselves, and the first real launcher found that out
 	 * on the first game it handed over. One entry per archive (the largest);
 	 * a need_fullpath core gets the extraction as a tmpfs file, since it
-	 * wants to read from disk, and everything else gets the buffer. A core
-	 * that sets block_extract needs the archive itself: arcade sets are a zip
-	 * of many files. */
+	 * wants to read from disk, and everything else gets the buffer.
+	 * RikuGame: a core that sets block_extract needs the archive itself:
+	 * arcade sets are a zip of many files. */
 	if (!si.block_extract && diatom_zip_is(rom_path)) {
 		char inner[512];
 
@@ -292,7 +292,7 @@ bool diatom_core_start(diatom_core *c, const char *rom_path)
 			data = NULL;
 			gi.path = tmp;
 		} else {
-			/* The path beside the buffer names the file inside, in the zip's
+			/* RikuGame: the path beside the buffer names the file inside, in the zip's
 			 * folder, not the zip: a core may decide what the game is by its
 			 * extension, as Nestopia does for a Famicom Disk System .fds. It
 			 * isn't on disk, and a core given the buffer doesn't open it. */
@@ -316,7 +316,7 @@ bool diatom_core_start(diatom_core *c, const char *rom_path)
 		gi.size = len;
 	}
 
-	diatom_env_reset_rotation();
+	diatom_env_reset_rotation();   /* RikuGame */
 	ok = c->load_game(&gi);
 
 	/* The core has copied whatever it needs by now; libretro does not promise

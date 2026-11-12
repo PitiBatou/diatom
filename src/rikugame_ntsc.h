@@ -1,4 +1,4 @@
-/* RikuGame: an NTSC look for cores that have none of their own.
+/* An NTSC look for cores that have none of their own.
  *
  * blargg's filters (vendor/blargg, LGPL 2.1) on the frame a core hands over,
  * before diatom keeps it: PicoDrive (32X) gets the Mega Drive's own, as

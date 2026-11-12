@@ -95,7 +95,7 @@ static const struct {
 
 static uint64_t g_next_us[LEVEL_KEYS];   /* when a held key next repeats; 0 is not held */
 
-/* A port that never moves a level by itself has nothing to say: this stands
+/* RikuGame: A port that never moves a level by itself has nothing to say: this stands
  * in for its diatom_port_level_moved (include/diatom_port.h). */
 __attribute__((weak)) bool diatom_port_level_moved(diatom_level_kind kind)
 {
@@ -108,6 +108,7 @@ void diatom_levels_frame(void)
 	uint32_t held = diatom_port_level_keys();
 	uint64_t now = 0;
 	size_t i;
+	/* RikuGame */
 	int k;
 
 	/* Moved by the port: read afresh at the next look */

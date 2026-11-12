@@ -1,4 +1,4 @@
-/* RikuGame: SDL controller support shared byte-for-byte between
+/* SDL controller support shared byte-for-byte between
  * diatom/port/arcs_pads.h and TortOS/src/device/arcs_pads.h. Community
  * mappings apply, then local overrides; buttons map by position, Guide to MENU.
  * With ARCS_PADS_CLAIM, presses claim players 1-4 and reconnecting pads

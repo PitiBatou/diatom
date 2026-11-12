@@ -46,6 +46,7 @@ typedef enum {
  * cannot be asked to present before it has been told how. */
 typedef enum {
 	DIATOM_FILTER_NEAREST,
+	/* RikuGame */
 	DIATOM_FILTER_SHARP,
 	/* The RG ARC-S's Looks; another port draws them as nearest */
 	DIATOM_FILTER_SMOOTH,
@@ -75,7 +76,7 @@ enum {
 	DIATOM_BTN_A, DIATOM_BTN_B, DIATOM_BTN_X, DIATOM_BTN_Y,
 	DIATOM_BTN_L1, DIATOM_BTN_R1, DIATOM_BTN_L2, DIATOM_BTN_R2,
 	DIATOM_BTN_SELECT, DIATOM_BTN_START,
-	/* A third column of face buttons, which only some devices have (the RG
+	/* RikuGame: A third column of face buttons, which only some devices have (the RG
 	 * ARC-S's C and Z, under and over the R1 side). The RetroPad has no C or
 	 * Z: unmapped, they are its R3 and L3, and a launcher's map puts them
 	 * where a system's pad wants them (a Genesis's C and Z, say). A port
@@ -391,7 +392,7 @@ void diatom_port_fast_clock(bool on);
  * trusting a memory formed while something else was driving. */
 void diatom_port_level_invalidate(void);
 
-/* Did `kind` change under the host since the last call, by the port's own
+/* RikuGame: did `kind` change under the host since the last call, by the port's own
  * doing? Asked once a frame; true has the host read the level afresh (and so
  * tell a launcher). Optional: a port without one never moves a level by
  * itself (the host's default says false). The RG ARC-S's does, when a plug

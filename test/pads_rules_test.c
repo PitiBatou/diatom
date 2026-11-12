@@ -1,4 +1,4 @@
-/* RikuGame: the ARC-S controllers' rules (port/arcs_pads_rules.h) on made-up
+/* The ARC-S controllers' rules (port/arcs_pads_rules.h) on made-up
  * pads, no SDL and no files. A pad here is what arcs_pads.h keeps of one: its
  * key and its player. scan() and press() do what pads_scan and pads_gather do
  * with the rules; each case is a session from a fresh boot. */

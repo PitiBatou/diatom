@@ -1,4 +1,4 @@
-/* RikuGame: checks that every resident core keeps its own option table
+/* Checks that every resident core keeps its own option table
  * (src/options.c): more cores than upstream's 8, each value read back after
  * the others are bound. Offline, no core. */
 #include <stdio.h>

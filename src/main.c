@@ -196,6 +196,7 @@ static bool write_preview(const char *path)
 
 	/* Bottom-up, as positive-height BMP requires. */
 	for (y = h - 1; y >= 0; y--) {
+		/* RikuGame */
 		unsigned char px[3] = { 0, 0, 0 };
 
 		for (x = 0; x < w; x++) {
@@ -738,7 +739,7 @@ static bool menu_pause(const diatom_session *sn)
 	/* The pause preview goes out BEFORE PAUSED, so by the time the launcher
 	 * hears it owns the display, the frame it will dim and draw its menu over
 	 * is already on disk. The order is the contract. */
-	diatom_port_pause_capture();
+	diatom_port_pause_capture();   /* RikuGame */
 	if (sn->preview && write_preview(sn->preview))
 		diatom_proto_send("PREVIEW\tpath=%s", sn->preview);
 
@@ -1098,6 +1099,7 @@ static void display_set(const diatom_msg *m)
 	if (m->dfilter[0]) {
 		if      (!strcmp(m->dfilter, "nearest")) filter = DIATOM_FILTER_NEAREST;
 		else if (!strcmp(m->dfilter, "sharp"))   filter = DIATOM_FILTER_SHARP;
+		/* RikuGame */
 		else if (!strcmp(m->dfilter, "smooth"))  filter = DIATOM_FILTER_SMOOTH;
 		else if (!strncmp(m->dfilter, "file:", 5)) {
 			filter = DIATOM_FILTER_FILE;
@@ -1649,6 +1651,7 @@ static int run_session_inner(const diatom_session *sn)
 
 			if (n > 4096) n = 4096;
 			diatom_audio_push(quiet, n);
+			/* RikuGame */
 			if (fast) {
 				fast_frames += ran;
 				fast_turns++;
@@ -2052,6 +2055,7 @@ static int run_session_inner(const diatom_session *sn)
 		       g_caps.audio_buffer_frames / 2, g_caps.audio_buffer_frames);
 		printf("diatom: rate control drift %+.3f%% (max %+.3f%%)\n",
 		       diatom_audio_ratio_drift() * 100.0, 0.5);
+		/* RikuGame */
 		{
 			double mean, at_limit, queue_mean;
 

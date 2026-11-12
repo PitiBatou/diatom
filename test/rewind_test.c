@@ -1,4 +1,4 @@
-/* RikuGame: rewind's codec round-trips (src/rewind.h). Offline, no core. */
+/* Rewind's codec round-trips (src/rewind.h). Offline, no core. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

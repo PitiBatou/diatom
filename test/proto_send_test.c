@@ -1,4 +1,4 @@
-/* RikuGame: diatom_proto_send's bounds (src/proto.c). A short message and one
+/* Diatom_proto_send's bounds (src/proto.c). A short message and one
  * at the limit arrive whole; a longer one is refused, never cut short and
  * never written past the buffer. Built with AddressSanitizer by check-protosend,
  * so an overrun is a failure even when the bytes sent look right. Offline:

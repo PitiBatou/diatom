@@ -99,7 +99,7 @@ void diatom_env_bind(diatom_core *c, diatom_policy *p, diatom_port_caps *caps);
 void diatom_env_pixfmt_begin(void);
 void diatom_env_pixfmt_settle(diatom_core *c);
 bool diatom_env_geometry_changed(void);
-/* The quarter turns the core asked for (SET_ROTATION) and the port took, 0 to 3,
+/* RikuGame: the quarter turns the core asked for (SET_ROTATION) and the port took, 0 to 3,
  * counter-clockwise; 0 again before each game loads. */
 unsigned diatom_env_rotation(void);
 void diatom_env_reset_rotation(void);
@@ -224,7 +224,7 @@ typedef struct {
 	char dmode[32];        /* SETDISPLAY: a name from diatom_modes[].
 	                        * SETCHANNELS: one from diatom_channels_names[].
 	                        * Both arrive as `mode=`, so one slot. */
-	char dfilter[48];      /* SETDISPLAY: nearest | sharp | ... | file:<name> */
+	char dfilter[48];      /* RikuGame: SETDISPLAY: nearest | sharp | ... | file:<name> */
 	int  index, count;     /* SETLEVEL: `count` is POSITIONS, not a max index.
 	                        * OVERLAY: `count` is the duration in ms, sent as
 	                        * `ms=`. One slot, two verbs, no second name. */
@@ -318,7 +318,7 @@ size_t diatom_audio_push(const int16_t *in, size_t frames);
 void   diatom_audio_prime(void);           /* fill to target: frame one, menu */
 void   diatom_audio_sync(void);            /* once per frame, after pushing */
 double diatom_audio_ratio_drift(void);     /* current DRC correction, for reporting */
-/* Over the session: the last sync's figure is what the queue was doing as the game
+/* RikuGame: over the session: the last sync's figure is what the queue was doing as the game
  * stopped, not while it played. */
 void diatom_audio_drift_stats(double *mean, double *at_limit, double *queue_mean);
 /* Frames the port refused, this session. Nonzero means rate control is not

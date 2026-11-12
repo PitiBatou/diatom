@@ -34,8 +34,8 @@
 #include "port_clock.h"
 #include "port_cpufreq.h"
 #define ARCS_PADS_CLAIM             /* this side feeds the game: players claimed */
-#include "arcs_shared.h"     /* RikuGame: what the launcher and Diatom share */
-#include "arcs_pads.h"      /* RikuGame: external controllers */
+#include "arcs_shared.h"     /* What the launcher and Diatom share */
+#include "arcs_pads.h"      /* External controllers */
 
 #define AUDIO_RATE 48000
 /* Audio capacity is 4096 frames (about 85 ms at 48 kHz); rate control targets
@@ -184,7 +184,7 @@ static int      g_pad_fd = -1;      /* the gamepad: "rg_arc_joypad" */
 static int      g_keys_fd = -1;     /* the volume keys: "gpio-keys-vol" */
 static int      g_jack_fd = -1;     /* the codec's jack switch */
 static uint32_t g_buttons;
-static uint32_t g_ext;              /* RikuGame: external pads' buttons (arcs_pads.h) */
+static uint32_t g_ext;              /* External pads' buttons (arcs_pads.h) */
 static bool     g_ext_on;           /* their look begun, at the first game */
 static bool     g_input_debug;
 
@@ -243,7 +243,7 @@ static void input_scan(void)
 		memset(sw, 0, sizeof sw);
 		ioctl(fd, EVIOCGBIT(EV_KEY, sizeof keys), keys);
 		ioctl(fd, EVIOCGBIT(EV_SW, sizeof sw), sw);
-		/* RikuGame: identify built-in inputs by name so an external
+		/* Identify built-in inputs by name so an external
 		 * controller cannot occupy their slots. */
 		memset(name, 0, sizeof name);
 		ioctl(fd, EVIOCGNAME(sizeof name - 1), name);
@@ -1059,7 +1059,7 @@ static void look_uniforms(GLuint prog, const mailbox_frame *f, float out_w, floa
 	}
 }
 
-/* RikuGame: Integer chosen (diatom_port_display_mode). On HDMI without an
+/* Integer chosen (diatom_port_display_mode). On HDMI without an
  * overlay the surface is scaled 1.5 (720p) or 2.25 (1080p) times onto the
  * TV, so a whole-number scale on the surface isn't one on the TV, and a grid
  * shader (LCD Grid) comes out uneven: there the scale is taken in the TV's
@@ -1121,7 +1121,7 @@ static void draw_scene(const mailbox_frame *f, bool overlay_live, bool osd_live,
 	ry = (float)dst.y;
 	rw = (float)dst.w;
 	rh = (float)dst.h;
-	/* RikuGame: Integer on HDMI without an overlay, in the TV's pixels */
+	/* Integer on HDMI without an overlay, in the TV's pixels */
 	if (!panel && g_on_hdmi && !hdmi_bezel && g_scale_integer && f->w > 0 && f->h > 0 &&
 	    pic.w > 0 && pic.h > 0) {
 		int gw = (game_turns & 1) ? f->h : f->w, gh = (game_turns & 1) ? f->w : f->h;
@@ -1254,7 +1254,7 @@ static uint32_t bo_fb(struct gbm_bo *bo)
 
 /* Takes DRM master and inspects the active CRTC: an existing mode is flipped
  * into, the first standalone frame mode-set. */
-static long long mode_mhz(const drmModeModeInfo *m);   /* RikuGame */
+static long long mode_mhz(const drmModeModeInfo *m);
 
 static bool take_display(void)
 {
@@ -1269,7 +1269,7 @@ static bool take_display(void)
 	g_have_master = true;
 	crtc = drmModeGetCrtc(g_drm_fd, g_crtc_id);
 	g_crtc_lit = crtc && crtc->mode_valid && crtc->buffer_id;
-	/* RikuGame: lit at another rate (the launcher's SDL took 1080p30): a flip
+	/* Lit at another rate (the launcher's SDL took 1080p30): a flip
 	 * can't change the mode, so the first frame sets ours */
 	if (g_crtc_lit && g_on_hdmi && mode_mhz(&crtc->mode) / 1000 != mode_mhz(&g_mode) / 1000) {
 		port_logf(DIATOM_LOG_INFO, "arcs: HDMI lit at %lld Hz; setting %lld Hz",
@@ -1569,7 +1569,7 @@ static int hdmi_cable(void)
 
 static int g_cable_built = -2;      /* hdmi_cable() when the output was found */
 
-/* RikuGame: the cable moved during play: set here, on the presenting thread,
+/* The cable moved during play: set here, on the presenting thread,
  * and taken by the input's, which pauses the game when the launcher's
  * settings (Scaling, Shader, core options, each per output) are the other
  * screen's, for it to send this one's (TortOS's plat_output_paused) */
@@ -1658,7 +1658,7 @@ static void output_follow(void)
 	          cable ? "connected" : "disconnected", g_on_hdmi ? "HDMI" : "panel",
 	          g_panel_w, g_panel_h, g_crtc_id,
 	          (unsigned long long)(diatom_port_now_us() - now));
-	/* RikuGame: for the input to see whether the settings follow. Not for a
+	/* For the input to see whether the settings follow. Not for a
 	 * mode chosen in the launcher's menu (moved): it sent them already */
 	if (!moved) atomic_store(&g_output_moved, 1);
 }
@@ -1964,7 +1964,7 @@ bool diatom_port_audio_set(const char *name, char *actual, size_t cap)
 		return true;
 	}
 	ok = audio_open(name);
-	/* RikuGame: USB stream startup is retried once after 300 ms; some DACs
+	/* USB stream startup is retried once after 300 ms; some DACs
 	 * reject the first attempt even after enumeration settles. */
 	if (!ok && name && !strcmp(name, "usb")) {
 		SDL_Delay(300);
@@ -2113,7 +2113,7 @@ void diatom_port_input_poll(void)
 		}
 	}
 
-	/* RikuGame: external controllers start at the first game, so the
+	/* External controllers start at the first game, so the
 	 * startup pays no scan; their held bits stay apart from the built-in
 	 * input's resync. */
 	if (!g_ext_on) {
@@ -2138,7 +2138,7 @@ void diatom_port_input_poll(void)
 		 * tap and publish the player in PADS_LOST. */
 		/* Not when MENU is held: letting go of it opens the menu already */
 		if (pads_take_lost() && !menu_held) tap = 2;
-		/* RikuGame: the screen moved (output_follow) and the launcher's
+		/* The screen moved (output_follow) and the launcher's
 		 * settings are the other's: MENU too, noted first, so the launcher
 		 * sends this screen's and resumes without its menu. A MENU held
 		 * opens the menu as it lets go, which sends them too: no note */
@@ -2158,10 +2158,10 @@ void diatom_port_input_poll(void)
 }
 
 uint32_t diatom_port_input_state(void) { return g_buttons | g_ext; }
-/* RikuGame: the external pads' bits, which skip the launcher's map (env.c) */
+/* The external pads' bits, which skip the launcher's map (env.c) */
 uint32_t diatom_port_input_state_ext(void) { return g_ext; }
 
-/* RikuGame: players 2 to 4, the pads that claimed them (arcs_pads.h), as
+/* Players 2 to 4, the pads that claimed them (arcs_pads.h), as
  * Diatom's buttons through the built-in pad's codes, as player 1's are */
 uint32_t diatom_port_input_state_player(int player)
 {
@@ -2185,7 +2185,7 @@ void diatom_port_input_reset(void)
 	while (g_keys_fd >= 0 && read(g_keys_fd, ev, sizeof ev) > 0) { }
 	memset(g_level_key, 0, sizeof g_level_key);
 	pad_resync();
-	/* RikuGame: an external pad's held buttons count once pressed again,
+	/* An external pad's held buttons count once pressed again,
 	 * so the press that started the game doesn't reach it */
 	pads_flush();
 	g_ext = 0;
@@ -2329,7 +2329,7 @@ void diatom_port_fast_clock(bool on)
 
 #define HDMI_MODE_FILE "/mnt/SDCARD/.userdata/arcs/hdmi-mode"
 
-/* RikuGame: a mode's refresh rate in mHz */
+/* A mode's refresh rate in mHz */
 static long long mode_mhz(const drmModeModeInfo *m)
 {
 	return arcs_mode_mhz(m->clock, m->htotal, m->vtotal);
@@ -2411,7 +2411,7 @@ static bool kms_find(void)
 	if (g_on_hdmi && g_crtc_id && (lit = drmModeGetCrtc(g_drm_fd, g_crtc_id))) {
 		if (lit->mode_valid && lit->mode.hdisplay == g_mode.hdisplay &&
 		    lit->mode.vdisplay == g_mode.vdisplay && mode_mhz(&lit->mode) / 1000 ==
-		    mode_mhz(&g_mode) / 1000)   /* RikuGame: and its rate, not 30 Hz */
+		    mode_mhz(&g_mode) / 1000)   /* And its rate, not 30 Hz */
 			g_mode = lit->mode;
 		drmModeFreeCrtc(lit);
 	}

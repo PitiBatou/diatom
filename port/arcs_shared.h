@@ -1,4 +1,4 @@
-/* RikuGame: values and file names the ARC-S launcher and Diatom's port must
+/* Values and file names the ARC-S launcher and Diatom's port must
  * agree on. Kept identical in diatom (port/arcs_shared.h) and TortOS
  * (src/device/arcs_shared.h); check-pads compares them. The evidence behind
  * the numbers is in each repo's DECISIONS.md. */

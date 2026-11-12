@@ -224,3 +224,10 @@ diatom is Eric Reinsmidt's (https://github.com/ericreinsmidt/diatom); its
 third-party code is in `THIRD-PARTY.md`. The RikuGame workspace's
 `CREDITS.md` credits everything else RikuGame is built on, the libretro
 cores' authors among them.
+
+## Markers
+
+Every change to one of upstream's files carries a `RikuGame` marker: a
+`RikuGame:` comment over a block, a trailing `RikuGame` on a changed line, or a
+marker line just above lines that can't carry a comment. Files that are wholly
+ours carry none. `make check-all` checks this against `origin/main` (`tools/rikugame-marks.py`).

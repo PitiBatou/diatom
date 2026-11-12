@@ -1,4 +1,4 @@
-/* RikuGame controller-device overrides use SETOPT keys rikugame_port<N> with
+/* Controller-device overrides use SETOPT keys rikugame_port<N> with
  * libretro device IDs. They apply after default joypads at load, or at once
  * while running, and clear at game end. This carries multitaps through
  * the existing option transport. */
