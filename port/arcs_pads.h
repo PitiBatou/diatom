@@ -21,6 +21,7 @@
 #include <SDL.h>
 
 #include "arcs_pads_rules.h"
+#include "arcs_shared.h"
 
 #define PADS_MAX 8
 /* A stick or trigger past half way is pressed */
@@ -141,21 +142,18 @@ static void pads_key(int index, const char *guid, const char *name, char *out)
 static void pads_write(void)
 {
 #ifdef ARCS_PADS_CLAIM
-	FILE *f = fopen(PADS_FILE ".new", "w");
-	char line[PADS_KEY + 16];
+	char text[PADS_PLAYERS * (PADS_KEY + 16)] = "";
+	size_t s = 0;
 	int p, k;
 
-	if (!f) return;
-	for (p = 0; p < PADS_PLAYERS; p++) {
+	for (p = 0; p < PADS_PLAYERS && s < sizeof text; p++) {
 		bool there = false;
 
 		for (k = 0; k < PADS_MAX; k++)
 			if (g_pads.pad[k] && g_pads.player[k] == p) there = true;
-		if (pads_rule_status_line(line, sizeof line, p, there, g_pads.claim[p]) > 0)
-			fputs(line, f);
+		s += (size_t)pads_rule_status_line(text + s, sizeof text - s, p, there, g_pads.claim[p]);
 	}
-	fclose(f);
-	rename(PADS_FILE ".new", PADS_FILE);
+	arcs_write_whole(PADS_FILE, text);
 #endif
 }
 

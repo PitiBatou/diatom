@@ -1,6 +1,8 @@
-/* RikuGame: check what port/arcs_shared.h shares with the launcher: the levels
- * format, the cable debounce and the HDMI mode pick. */
+/* RikuGame: check what port/arcs_shared.h shares with the launcher: whole-file
+ * writes, the levels format, the cable debounce and the HDMI mode pick. */
+#include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 #include "../port/arcs_shared.h"
 
@@ -57,7 +59,29 @@ int main(void)
 		      "1080p60's timing is 60000 mHz");
 	}
 
+	{
+		char dir[] = "/tmp/shared-test-XXXXXX", path[64], tmp[72], got[32] = "";
+		FILE *f;
+
+		CHECK(mkdtemp(dir) != NULL, "a temporary folder");
+		snprintf(path, sizeof path, "%s/file", dir);
+		snprintf(tmp, sizeof tmp, "%s.new", path);
+		CHECK(arcs_write_whole(path, "old\n"), "first write");
+		CHECK(arcs_write_whole(path, "new\n"), "replace");
+		if ((f = fopen(path, "r"))) { if (!fgets(got, sizeof got, f)) got[0] = 0; fclose(f); }
+		CHECK(!strcmp(got, "new\n"), "the new text, whole: %s", got);
+		CHECK(access(tmp, F_OK) != 0, "no .new left behind");
+		chmod(dir, 0500);
+		CHECK(!arcs_write_whole(path, "lost\n"), "a write that can't happen fails");
+		got[0] = 0;
+		if ((f = fopen(path, "r"))) { if (!fgets(got, sizeof got, f)) got[0] = 0; fclose(f); }
+		CHECK(!strcmp(got, "new\n"), "and the old file stays: %s", got);
+		chmod(dir, 0700);
+		unlink(path);
+		rmdir(dir);
+	}
+
 	if (fails) { printf("%d shared format check(s) failed\n", fails); return 1; }
-	printf("ok: the levels format, cable debounce and HDMI mode pick\n");
+	printf("ok: whole-file writes, the levels format, cable debounce, HDMI mode pick\n");
 	return 0;
 }

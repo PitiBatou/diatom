@@ -2511,12 +2511,10 @@ bool diatom_port_should_quit(void) { return false; }
 /* The running core's name and version, for TortOS's in-game Info (its arcs.c). */
 void diatom_port_core_named(const char *name, const char *version)
 {
-	FILE *f = fopen(CORE_FILE ".new", "w");
+	char line[160];
 
-	if (!f) return;
-	fprintf(f, "%s %s\n", name, version);
-	fclose(f);
-	rename(CORE_FILE ".new", CORE_FILE);
+	snprintf(line, sizeof line, "%s %s\n", name, version);
+	arcs_write_whole(CORE_FILE, line);
 }
 
 /* Capture the composed paused output for TortOS, including shader and bezel.

@@ -35,7 +35,27 @@ static const unsigned char bright_ladder[] = {
 	17, 22, 28, 36, 46, 58, 74, 95, 122, 156, 199, 255
 };
 
-/* Files in /tmp shared between the launcher and Diatom's port */
+/* Files in /tmp shared between the launcher (TortOS) and Diatom's port. A
+ * reboot clears them. Text files are written whole by arcs_write_whole.
+ *
+ *   LEVELS_FILE          volume per output, below. Both write; both read.
+ *   BEZEL_FILE           the panel's overlay, "x y w h opacity integer path"
+ *   BEZEL_HDMI_FILE      HDMI's, rect in 1920x1080 pixels. TortOS writes both
+ *                        before each game and change; Diatom reads the one
+ *                        for its output. Absent: no overlay.
+ *   CORE_FILE            "name version" of the core Diatom loaded; TortOS
+ *                        reads it for Info.
+ *   PAUSE_SCREEN         BMP of the composed screen, written by Diatom when a
+ *                        game pauses, before it reports PAUSED; TortOS's menu
+ *                        backdrop.
+ *   SETTINGS_OUTPUT_FILE "1" or "0": whether the settings TortOS last sent
+ *                        were HDMI's. Diatom reads it when the cable moves.
+ *   OUTPUT_MOVED_FILE    created by Diatom before pausing for the new
+ *                        output's settings; TortOS removes it and resumes.
+ *   HDMI_MOVED_FILE      created by TortOS when its menu changes the HDMI
+ *                        mode; Diatom removes it and rebuilds the output.
+ *
+ * The controllers' four files (/tmp/arcs-pads*) are in arcs_pads_rules.h. */
 #define LEVELS_FILE          "/tmp/arcs-levels"
 #define BEZEL_FILE           "/tmp/arcs-bezel"
 #define BEZEL_HDMI_FILE      "/tmp/arcs-bezel-hdmi"
@@ -44,6 +64,24 @@ static const unsigned char bright_ladder[] = {
 #define SETTINGS_OUTPUT_FILE "/tmp/arcs-settings-output"
 #define OUTPUT_MOVED_FILE    "/tmp/arcs-output-moved"
 #define HDMI_MOVED_FILE      "/tmp/arcs-hdmi-moved"
+
+/* Write text to path.new and rename it over path, so a reader sees the old
+ * file or the new one, never part of one. False on any failure, the old file
+ * left as it was. */
+static inline bool arcs_write_whole(const char *path, const char *text)
+{
+	char tmp[256];
+	FILE *f;
+	bool ok;
+
+	if (snprintf(tmp, sizeof tmp, "%s.new", path) >= (int)sizeof tmp) return false;
+	if (!(f = fopen(tmp, "w"))) return false;
+	ok = fputs(text, f) >= 0;
+	ok = fclose(f) == 0 && ok;
+	if (ok && rename(tmp, path) == 0) return true;
+	unlink(tmp);
+	return false;
+}
 
 /* Read cached HDMI connector state without probing the monitor: 1 connected,
  * 0 disconnected, -1 unavailable. */
@@ -116,7 +154,7 @@ static inline int arcs_hdmi_pick(const arcs_mode *m, int n, int want_w, int want
 
 /* LEVELS_FILE holds each output's volume level, -1 when not known yet:
  * "spk=N hp=N hdmi=N usb=N\n". Older files with two or three fields still
- * read. Written whole by rename, so a reader never sees a partial file. */
+ * read. */
 enum { ARCS_LV_SPK, ARCS_LV_HP, ARCS_LV_HDMI, ARCS_LV_USB, ARCS_LV_N };
 
 static inline bool arcs_levels_parse(const char *line, int lv[ARCS_LV_N])
@@ -150,13 +188,9 @@ static inline bool arcs_levels_read(int lv[ARCS_LV_N])
 static inline bool arcs_levels_write(const int lv[ARCS_LV_N])
 {
 	char line[96];
-	FILE *f = fopen(LEVELS_FILE ".new", "w");
 
-	if (!f) return false;
 	arcs_levels_format(line, sizeof line, lv);
-	fputs(line, f);
-	if (fclose(f) != 0) return false;
-	return rename(LEVELS_FILE ".new", LEVELS_FILE) == 0;
+	return arcs_write_whole(LEVELS_FILE, line);
 }
 
 #endif
