@@ -63,3 +63,10 @@ each choice. RIKUGAME.md maps where we differ from upstream; RECORDS.md
 
 - **Up to 16 resident cores,** each with its own option table: the ARC-S
   ships more cores than upstream's 8.
+
+## Port hooks
+
+- **Weak defaults stay beside their callers** (`main.c`, `env.c`,
+  `levels.c`). Moving them into one file would edit upstream files and cost
+  a conflict on every merge; `grep -rn 'weak' src` lists the whole optional
+  surface (review 2026-11-12, B6).
