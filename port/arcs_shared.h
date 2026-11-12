@@ -5,9 +5,13 @@
 #ifndef ARCS_SHARED_H
 #define ARCS_SHARED_H
 
+#include <fcntl.h>
 #include <stdbool.h>
+#include <stdlib.h>
 #include <stddef.h>
 #include <stdio.h>
+#include <string.h>
+#include <unistd.h>
 
 /* Volume windows, as attenuation from raw 255 at levels 20 and 1, so both
  * sides round levels the same way. The speaker's and headphones' are the
@@ -40,6 +44,75 @@ static const unsigned char bright_ladder[] = {
 #define SETTINGS_OUTPUT_FILE "/tmp/arcs-settings-output"
 #define OUTPUT_MOVED_FILE    "/tmp/arcs-output-moved"
 #define HDMI_MOVED_FILE      "/tmp/arcs-hdmi-moved"
+
+/* Read cached HDMI connector state without probing the monitor: 1 connected,
+ * 0 disconnected, -1 unavailable. */
+static inline int arcs_hdmi_status(void)
+{
+	char buf[16] = { 0 };
+	int fd = open("/sys/class/drm/card0-HDMI-A-1/status", O_RDONLY | O_CLOEXEC);
+	ssize_t n;
+
+	if (fd < 0) return -1;
+	n = read(fd, buf, sizeof buf - 1);
+	close(fd);
+	if (n <= 0) return -1;
+	return !strncmp(buf, "connected", 9);
+}
+
+/* Debounce cable changes for one second. Accept the first reading, or one
+ * after a polling gap of a second or more, at once: the cable has settled. */
+typedef struct { int stable, cand; unsigned long since, last; } arcs_cable;
+#define ARCS_CABLE_INIT { -2, -2, 0, 0 }
+
+static inline int arcs_cable_step(arcs_cable *c, int raw, unsigned long now_ms)
+{
+	if (c->stable == -2 || now_ms - c->last >= 1000) {
+		c->last = now_ms;
+		return c->stable = c->cand = raw;
+	}
+	c->last = now_ms;
+	if (raw != c->cand) {
+		c->cand = raw;
+		c->since = now_ms;
+	} else if (raw != c->stable && now_ms - c->since >= 1000) {
+		c->stable = raw;
+	}
+	return c->stable;
+}
+
+/* An HDMI mode as the pick needs it, filled from either side's DRM type */
+typedef struct { int w, h; long long mhz; bool interlaced, preferred; } arcs_mode;
+
+/* Refresh in mHz from the pixel clock (kHz) and the totals; 0 if unknown */
+static inline long long arcs_mode_mhz(int clock_khz, int htotal, int vtotal)
+{
+	long long total = (long long)htotal * vtotal;
+
+	return total ? clock_khz * 1000000LL / total : 0;
+}
+
+/* Choose the requested size, then 720p, then 1080p, progressive only and
+ * nearest 60 Hz; else the preferred mode; else the first. */
+static inline int arcs_hdmi_pick(const arcs_mode *m, int n, int want_w, int want_h)
+{
+	const int sizes[3][2] = { { want_w, want_h }, { 1280, 720 }, { 1920, 1080 } };
+	int s, i, best = -1;
+	long long best_off = 0;
+
+	for (s = 0; s < 3 && best < 0; s++)
+		for (i = 0; i < n; i++) {
+			long long off;
+
+			if (m[i].w != sizes[s][0] || m[i].h != sizes[s][1] || m[i].interlaced || !m[i].mhz)
+				continue;
+			off = llabs(m[i].mhz - 60000);
+			if (best < 0 || off < best_off) { best = i; best_off = off; }
+		}
+	for (i = 0; i < n && best < 0; i++)
+		if (m[i].preferred) best = i;
+	return best < 0 ? 0 : best;
+}
 
 /* LEVELS_FILE holds each output's volume level, -1 when not known yet:
  * "spk=N hp=N hdmi=N usb=N\n". Older files with two or three fields still

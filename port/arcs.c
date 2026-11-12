@@ -1535,42 +1535,11 @@ static bool capture_front(int front, const char *path)
  * launcher screens. */
 static bool kms_find(void);
 
-/* Read cached HDMI state without probing: 1 connected, 0 disconnected, -1
- * unavailable. */
-static int hdmi_status(void)
-{
-	char buf[16] = { 0 };
-	int fd = open("/sys/class/drm/card0-HDMI-A-1/status", O_RDONLY | O_CLOEXEC);
-	ssize_t n;
-
-	if (fd < 0) return -1;
-	n = read(fd, buf, sizeof buf - 1);
-	close(fd);
-	if (n <= 0) return -1;
-	return !strncmp(buf, "connected", 9);
-}
-
-/* Debounce cable changes for one second; accept the reading immediately after
- * a polling gap of at least a second. */
 static int hdmi_cable(void)
 {
-	static int stable = -2, cand = -2;
-	static uint64_t since, last;
-	uint64_t now = diatom_port_now_us();
-	int raw = hdmi_status();
+	static arcs_cable cable = ARCS_CABLE_INIT;
 
-	if (stable == -2 || now - last >= 1000000) {
-		last = now;
-		return stable = cand = raw;
-	}
-	last = now;
-	if (raw != cand) {
-		cand = raw;
-		since = now;
-	} else if (raw != stable && now - since >= 1000000) {
-		stable = raw;
-	}
-	return stable;
+	return arcs_cable_step(&cable, arcs_hdmi_status(), (unsigned long)(diatom_port_now_us() / 1000));
 }
 
 static int g_cable_built = -2;      /* hdmi_cable() when the output was found */
@@ -2329,47 +2298,38 @@ void diatom_port_fast_clock(bool on)
 
 /* ---------- lifecycle ------------------------------------------------------- */
 
-/* Match TortOS's HDMI selection: requested size, 720p, 1080p, preferred, then
- * first; require progressive scan and prefer timing nearest 60 Hz. */
 #define HDMI_MODE_FILE "/mnt/SDCARD/.userdata/arcs/hdmi-mode"
 
-/* RikuGame: a mode's refresh rate in mHz, from its pixel clock (kHz) */
+/* RikuGame: a mode's refresh rate in mHz */
 static long long mode_mhz(const drmModeModeInfo *m)
 {
-	long long total = (long long)m->htotal * m->vtotal;
-
-	return total ? m->clock * 1000000LL / total : 0;
+	return arcs_mode_mhz(m->clock, m->htotal, m->vtotal);
 }
 
+/* Read the requested size from hdmi-mode and feed the connector's modes to
+ * arcs_hdmi_pick, shared with the launcher */
 static int hdmi_pick(const drmModeModeInfo *m, int n)
 {
-	int sizes[3][2] = { { 1280, 720 }, { 1280, 720 }, { 1920, 1080 } };
-	int s, i, best = -1;
-	long long best_off = 0;
+	arcs_mode list[128];
+	int want_w = 1280, want_h = 720, i;
 	FILE *f = fopen(HDMI_MODE_FILE, "r");
 
 	if (f) {
 		int a, b;
 
 		if (fscanf(f, "%dx%d", &a, &b) == 2 && a > 0 && b > 0) {
-			sizes[0][0] = a;
-			sizes[0][1] = b;
+			want_w = a;
+			want_h = b;
 		}
 		fclose(f);
 	}
-	for (s = 0; s < 3 && best < 0; s++)
-		for (i = 0; i < n; i++) {
-			long long total = (long long)m[i].htotal * m[i].vtotal, off;
-
-			if (m[i].hdisplay != sizes[s][0] || m[i].vdisplay != sizes[s][1] ||
-			    (m[i].flags & DRM_MODE_FLAG_INTERLACE) || !total) continue;
-			/* mHz from the pixel clock (kHz), off 60 Hz */
-			off = llabs(m[i].clock * 1000000LL / total - 60000);
-			if (best < 0 || off < best_off) { best = i; best_off = off; }
-		}
-	for (i = 0; i < n && best < 0; i++)
-		if (m[i].type & DRM_MODE_TYPE_PREFERRED) best = i;
-	return best < 0 ? 0 : best;
+	if (n > 128) n = 128;
+	for (i = 0; i < n; i++)
+		list[i] = (arcs_mode){ m[i].hdisplay, m[i].vdisplay,
+		                       arcs_mode_mhz(m[i].clock, m[i].htotal, m[i].vtotal),
+		                       (m[i].flags & DRM_MODE_FLAG_INTERLACE) != 0,
+		                       (m[i].type & DRM_MODE_TYPE_PREFERRED) != 0 };
+	return arcs_hdmi_pick(list, n, want_w, want_h);
 }
 
 /* Select HDMI, then DSI, then any connected output, including during hotplug
