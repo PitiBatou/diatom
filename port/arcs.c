@@ -548,15 +548,21 @@ static GLuint link_program(const char *fragment)
 /* Map landscape surface coordinates to clockwise panel rotation: (x,y) ->
  * (H-y,x). Captures remain unrotated. Visual orientation verification is
  * still recorded as pending. */
-static void to_clip(float x, float y, bool turned, float *out)
+/* The rect the unturned path maps the surface into, in target pixels */
+typedef struct { float x, y, w, h; } frame_rect;
+
+static void to_clip(float x, float y, bool turned, const frame_rect *fr, float *out)
 {
+	const frame_rect pic = { g_pic_x, g_pic_y, g_pic_w, g_pic_h };
+
+	if (!fr) fr = &pic;
 	if (turned) {
 		float px = (float)g_surface_h - y, py = x;
 		out[0] = px / (float)g_panel_w * 2.0f - 1.0f;
 		out[1] = 1.0f - py / (float)g_panel_h * 2.0f;
 	} else {
-		float px = g_pic_x + x * g_pic_w / (float)g_surface_w;
-		float py = g_pic_y + y * g_pic_h / (float)g_surface_h;
+		float px = fr->x + x * fr->w / (float)g_surface_w;
+		float py = fr->y + y * fr->h / (float)g_surface_h;
 		out[0] = px / (float)g_target_w * 2.0f - 1.0f;
 		out[1] = 1.0f - py / (float)g_target_h * 2.0f;
 	}
@@ -578,27 +584,9 @@ static void target_set(int w, int h)
 	g_pic_y = (float)((h - ph) / 2);
 }
 
-/* One textured or solid quad. `src` is in texels, matching the rect's corners:
- * top-left, top-right, bottom-left, bottom-right. */
-static void draw_quad(float x, float y, float w, float h,
-                      float sw, float sh, bool turned)
-{
-	float pos[8], src[8] = { 0, 0, sw, 0, 0, sh, sw, sh };
-
-	to_clip(x,     y,     turned, &pos[0]);
-	to_clip(x + w, y,     turned, &pos[2]);
-	to_clip(x,     y + h, turned, &pos[4]);
-	to_clip(x + w, y + h, turned, &pos[6]);
-	glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, pos);
-	glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 0, src);
-	glEnableVertexAttribArray(0);
-	glEnableVertexAttribArray(1);
-	glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-}
-
-/* The same, the texture turned `turns` quarters counter-clockwise: each corner of the
- * rect takes the source corner that turning brings there. */
-static void draw_quad_turned(float x, float y, float w, float h,
+/* One textured or solid quad, the texture turned `turns` quarters
+ * counter-clockwise; `src` is in texels. fr NULL is the 4:3 picture frame. */
+static void draw_quad_turned(const frame_rect *fr, float x, float y, float w, float h,
                              float sw, float sh, bool turned, unsigned turns)
 {
 	static const int at[4][4] = {      /* source corner for TL, TR, BL, BR */
@@ -612,10 +600,10 @@ static void draw_quad_turned(float x, float y, float w, float h,
 		src[i * 2]     = corner[at[turns & 3][i] * 2];
 		src[i * 2 + 1] = corner[at[turns & 3][i] * 2 + 1];
 	}
-	to_clip(x,     y,     turned, &pos[0]);
-	to_clip(x + w, y,     turned, &pos[2]);
-	to_clip(x,     y + h, turned, &pos[4]);
-	to_clip(x + w, y + h, turned, &pos[6]);
+	to_clip(x,     y,     turned, fr, &pos[0]);
+	to_clip(x + w, y,     turned, fr, &pos[2]);
+	to_clip(x,     y + h, turned, fr, &pos[4]);
+	to_clip(x + w, y + h, turned, fr, &pos[6]);
 	glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, pos);
 	glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 0, src);
 	glEnableVertexAttribArray(0);
@@ -623,11 +611,82 @@ static void draw_quad_turned(float x, float y, float w, float h,
 	glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 }
 
+static void draw_quad(float x, float y, float w, float h, float sw, float sh, bool turned)
+{
+	draw_quad_turned(NULL, x, y, w, h, sw, sh, turned, 0);
+}
+
+/* Uniform locations per program, looked up once at first use; forget a
+ * program's before deleting it, as GL may reuse its id */
+typedef struct {
+	GLuint prog;
+	GLint u_tex, u_size, u_matrix, u_panel, u_scale, u_color;
+	GLint mvp, fdir, fcount, out_size, tex_size, in_size, orig_size, texture, look_turn, mask;
+} prog_locs;
+static prog_locs g_locs[8];
+
+static const prog_locs *locs_of(GLuint prog)
+{
+	static int next;
+	prog_locs *l;
+	int i;
+
+	for (i = 0; i < 8; i++)
+		if (g_locs[i].prog == prog) return &g_locs[i];
+	l = &g_locs[next];
+	next = (next + 1) % 8;
+	*l = (prog_locs){
+		prog,
+		glGetUniformLocation(prog, "u_tex"), glGetUniformLocation(prog, "u_size"),
+		glGetUniformLocation(prog, "u_matrix"), glGetUniformLocation(prog, "u_panel"),
+		glGetUniformLocation(prog, "u_scale"), glGetUniformLocation(prog, "u_color"),
+		glGetUniformLocation(prog, "MVPMatrix"), glGetUniformLocation(prog, "FrameDirection"),
+		glGetUniformLocation(prog, "FrameCount"), glGetUniformLocation(prog, "OutputSize"),
+		glGetUniformLocation(prog, "TextureSize"), glGetUniformLocation(prog, "InputSize"),
+		glGetUniformLocation(prog, "OrigInputSize"), glGetUniformLocation(prog, "Texture"),
+		glGetUniformLocation(prog, "look_turn"), glGetUniformLocation(prog, "MASK"),
+	};
+	return l;
+}
+
+static void locs_forget(GLuint prog)
+{
+	int i;
+
+	for (i = 0; i < 8; i++)
+		if (g_locs[i].prog == prog) g_locs[i].prog = 0;
+}
+
+/* The panel's colour matrix, loaded by matrix_load */
+static float g_matrix[9];
+static bool  g_matrix_on;
+
+/* Set the plain program's four uniforms for a texture of tw x th and use it */
+static void use_plain(float tw, float th)
+{
+	const prog_locs *l = locs_of(g_prog_plain);
+
+	glUseProgram(g_prog_plain);
+	glUniform1i(l->u_tex, 0);
+	glUniform2f(l->u_size, tw, th);
+	glUniformMatrix3fv(l->u_matrix, 1, GL_TRUE, g_matrix);
+	glUniform1i(l->u_panel, g_matrix_on);
+}
+
+/* Draw a whole texture of tw x th into a rect, through the plain program */
+static void draw_textured(GLuint tex, float tw, float th, const frame_rect *fr,
+                          float x, float y, float w, float h, bool turned)
+{
+	glBindTexture(GL_TEXTURE_2D, tex);
+	use_plain(tw, th);
+	draw_quad_turned(fr, x, y, w, h, tw, th, turned, 0);
+}
+
 static void solid(float x, float y, float w, float h,
                   float r, float g, float b, float a, bool turned)
 {
 	glUseProgram(g_prog_solid);
-	glUniform4f(glGetUniformLocation(g_prog_solid, "u_color"), r, g, b, a);
+	glUniform4f(locs_of(g_prog_solid)->u_color, r, g, b, a);
 	draw_quad(x, y, w, h, 0, 0, turned);
 }
 
@@ -709,8 +768,6 @@ static void draw_low_battery(bool turned)
  * startup, ignoring # lines. Without a file, skip correction. Calibration
  * provenance belongs in hardware notes. */
 #define MATRIX_PATH "/etc/panel-color"
-static float g_matrix[9];
-static bool  g_matrix_on;
 
 static void matrix_load(void)
 {
@@ -855,7 +912,10 @@ static void look_refresh(void)
 	if (!strcmp(want, g_look_have)) return;
 	memcpy(g_look_have, want, sizeof want);
 
-	if (g_prog_look) glDeleteProgram(g_prog_look);
+	if (g_prog_look) {
+		locs_forget(g_prog_look);
+		glDeleteProgram(g_prog_look);
+	}
 	if (g_look_mask) glDeleteTextures(1, &g_look_mask);
 	g_prog_look = g_look_mask = 0;
 
@@ -983,22 +1043,22 @@ static void look_uniforms(GLuint prog, const mailbox_frame *f, float out_w, floa
 {
 	static const GLfloat ID[16] = { 1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1 };
 	static int frames;
+	const prog_locs *l = locs_of(prog);
 
-	glUniformMatrix4fv(glGetUniformLocation(prog, "MVPMatrix"), 1, GL_FALSE, ID);
-	glUniform1i(glGetUniformLocation(prog, "FrameDirection"), 1);
-	glUniform1i(glGetUniformLocation(prog, "FrameCount"), frames++);
-	glUniform2f(glGetUniformLocation(prog, "OutputSize"), out_w, out_h);
-	glUniform2f(glGetUniformLocation(prog, "TextureSize"), (float)f->w, (float)f->h);
-	glUniform2f(glGetUniformLocation(prog, "InputSize"), (float)f->w, (float)f->h);
-	glUniform2f(glGetUniformLocation(prog, "OrigInputSize"), (float)f->w, (float)f->h);
-	glUniform1i(glGetUniformLocation(prog, "Texture"), 0);
-	glUniform2f(glGetUniformLocation(prog, "look_turn"),
-	            turned ? (float)g_surface_h : 0.0f, turned ? (float)g_panel_h : 0.0f);
+	glUniformMatrix4fv(l->mvp, 1, GL_FALSE, ID);
+	glUniform1i(l->fdir, 1);
+	glUniform1i(l->fcount, frames++);
+	glUniform2f(l->out_size, out_w, out_h);
+	glUniform2f(l->tex_size, (float)f->w, (float)f->h);
+	glUniform2f(l->in_size, (float)f->w, (float)f->h);
+	glUniform2f(l->orig_size, (float)f->w, (float)f->h);
+	glUniform1i(l->texture, 0);
+	glUniform2f(l->look_turn, turned ? (float)g_surface_h : 0.0f, turned ? (float)g_panel_h : 0.0f);
 	if (g_look_mask) {
 		glActiveTexture(GL_TEXTURE1);
 		glBindTexture(GL_TEXTURE_2D, g_look_mask);
 		glActiveTexture(GL_TEXTURE0);
-		glUniform1i(glGetUniformLocation(prog, "MASK"), 1);
+		glUniform1i(l->mask, 1);
 	}
 }
 
@@ -1029,8 +1089,11 @@ static void draw_scene(const mailbox_frame *f, bool overlay_live, bool osd_live,
 	/* HDMI with an overlay: the picture is the whole 16:9 output, not its 4:3 frame,
 	 * and the game goes in the overlay's window. Not in a capture, which is 4:3. */
 	bool hdmi_bezel = !panel && g_on_hdmi;
-	float pic_x = g_pic_x, pic_y = g_pic_y, pic_w = g_pic_w, pic_h = g_pic_h;
-	float rx, ry, rw, rh;
+	/* The game's frame on the target: the 4:3 picture, or the whole output
+	 * under an HDMI overlay */
+	frame_rect pic = { g_pic_x, g_pic_y, g_pic_w, g_pic_h };
+	const prog_locs *l;
+	float rx, ry, rw, rh, sx, sy, out_w, out_h;
 	unsigned game_turns = g_game_turns;
 
 	if (hdmi_bezel) {
@@ -1063,25 +1126,22 @@ static void draw_scene(const mailbox_frame *f, bool overlay_live, bool osd_live,
 	rh = (float)dst.h;
 	/* RikuGame: Integer on HDMI without an overlay, in the TV's pixels */
 	if (!panel && g_on_hdmi && !hdmi_bezel && g_scale_integer && f->w > 0 && f->h > 0 &&
-	    g_pic_w > 0 && g_pic_h > 0) {
+	    pic.w > 0 && pic.h > 0) {
 		int gw = (game_turns & 1) ? f->h : f->w, gh = (game_turns & 1) ? f->w : f->h;
-		int k = (int)g_pic_w / gw < (int)g_pic_h / gh ? (int)g_pic_w / gw : (int)g_pic_h / gh;
+		int k = (int)pic.w / gw < (int)pic.h / gh ? (int)pic.w / gw : (int)pic.h / gh;
 		float ow, oh;
 
 		if (k < 1) k = 1;
 		ow = (float)(k * gw);
 		oh = (float)(k * gh);
-		rx = floorf((g_pic_w - ow) / 2.0f) * g_surface_w / g_pic_w;
-		ry = floorf((g_pic_h - oh) / 2.0f) * g_surface_h / g_pic_h;
-		rw = ow * g_surface_w / g_pic_w;
-		rh = oh * g_surface_h / g_pic_h;
+		rx = floorf((pic.w - ow) / 2.0f) * g_surface_w / pic.w;
+		ry = floorf((pic.h - oh) / 2.0f) * g_surface_h / pic.h;
+		rw = ow * g_surface_w / pic.w;
+		rh = oh * g_surface_h / pic.h;
 	}
 	if (hdmi_bezel) {
 		/* In surface units over the whole output: each surface unit is target/surface */
-		g_pic_x = 0;
-		g_pic_y = 0;
-		g_pic_w = (float)g_target_w;
-		g_pic_h = (float)g_target_h;
+		pic = (frame_rect){ 0, 0, (float)g_target_w, (float)g_target_h };
 		/* The window on whole output pixels (2/3 of the 1080p one at 720p is not),
 		 * so a grid or scanline shader lines up with the bezel's edges */
 		float ox = floorf((float)g_bezel_x * g_target_w / (float)g_bezel_w + 0.5f);
@@ -1121,27 +1181,25 @@ static void draw_scene(const mailbox_frame *f, bool overlay_live, bool osd_live,
 	glBindTexture(GL_TEXTURE_2D, g_frame_tex);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+	/* The game's size on glass: on HDMI dst is in the surface's pixels, which
+	 * the frame then scales again (1.5 times at 720p); a quarter turn swaps the
+	 * axes */
+	sx = turned ? 1.0f : pic.w / (float)g_surface_w;
+	sy = turned ? 1.0f : pic.h / (float)g_surface_h;
+	out_w = (game_turns & 1) ? rh * sy : rw * sx;
+	out_h = (game_turns & 1) ? rw * sx : rh * sy;
+
+	l = locs_of(prog);
 	glUseProgram(prog);
-	glUniform1i(glGetUniformLocation(prog, "u_tex"), 0);
-	glUniform2f(glGetUniformLocation(prog, "u_size"), (float)f->w, (float)f->h);
-	glUniformMatrix3fv(glGetUniformLocation(prog, "u_matrix"), 1, GL_TRUE, g_matrix);
-	glUniform1i(glGetUniformLocation(prog, "u_panel"), g_matrix_on);
-	/* The scale on glass: on HDMI dst is in the surface's pixels, which the
-	 * frame then scales again (1.5 times at 720p). */
+	glUniform1i(l->u_tex, 0);
+	glUniform2f(l->u_size, (float)f->w, (float)f->h);
+	glUniformMatrix3fv(l->u_matrix, 1, GL_TRUE, g_matrix);
+	glUniform1i(l->u_panel, g_matrix_on);
 	if (prog != g_prog_plain)
-		glUniform2f(glGetUniformLocation(prog, "u_scale"),
-		            ((game_turns & 1) ? rh : rw) / (float)f->w *
-		            (turned ? 1.0f : ((game_turns & 1) ? g_pic_h / (float)g_surface_h : g_pic_w / (float)g_surface_w)),
-		            ((game_turns & 1) ? rw : rh) / (float)f->h *
-		            (turned ? 1.0f : ((game_turns & 1) ? g_pic_w / (float)g_surface_w : g_pic_h / (float)g_surface_h)));
-	if (from_file)
-		look_uniforms(prog, f,
-		              ((game_turns & 1) ? rh * (turned ? 1.0f : g_pic_h / (float)g_surface_h)
-		                                : rw * (turned ? 1.0f : g_pic_w / (float)g_surface_w)),
-		              ((game_turns & 1) ? rw * (turned ? 1.0f : g_pic_w / (float)g_surface_w)
-		                                : rh * (turned ? 1.0f : g_pic_h / (float)g_surface_h)), turned);
+		glUniform2f(l->u_scale, out_w / (float)f->w, out_h / (float)f->h);
+	if (from_file) look_uniforms(prog, f, out_w, out_h, turned);
 	/* dst may reach past the surface (fill, overscale): GL clips it. */
-	draw_quad_turned(rx, ry, rw, rh,
+	draw_quad_turned(&pic, rx, ry, rw, rh,
 	                 from_file ? 1.0f : (float)f->w, from_file ? 1.0f : (float)f->h,
 	                 turned, game_turns);
 
@@ -1149,50 +1207,19 @@ static void draw_scene(const mailbox_frame *f, bool overlay_live, bool osd_live,
 	 * composite it. */
 	glEnable(GL_BLEND);
 	glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
-	if (hdmi_bezel) {
-		glBindTexture(GL_TEXTURE_2D, g_bezel_tex);
-		glUseProgram(g_prog_plain);
-		glUniform1i(glGetUniformLocation(g_prog_plain, "u_tex"), 0);
-		glUniform2f(glGetUniformLocation(g_prog_plain, "u_size"),
-		            (float)g_bezel_w, (float)g_bezel_h);
-		glUniformMatrix3fv(glGetUniformLocation(g_prog_plain, "u_matrix"), 1, GL_TRUE,
-		                   g_matrix);
-		glUniform1i(glGetUniformLocation(g_prog_plain, "u_panel"), g_matrix_on);
-		draw_quad(0, 0, (float)g_surface_w, (float)g_surface_h,
-		          (float)g_bezel_w, (float)g_bezel_h, false);
-		/* Back to the 4:3 frame for the notices */
-		g_pic_x = pic_x;
-		g_pic_y = pic_y;
-		g_pic_w = pic_w;
-		g_pic_h = pic_h;
-	}
-	if (panel && g_bezel_tex) {
-		glBindTexture(GL_TEXTURE_2D, g_bezel_tex);
-		glUseProgram(g_prog_plain);
-		glUniform1i(glGetUniformLocation(g_prog_plain, "u_tex"), 0);
-		glUniform2f(glGetUniformLocation(g_prog_plain, "u_size"),
-		            (float)g_bezel_w, (float)g_bezel_h);
-		glUniformMatrix3fv(glGetUniformLocation(g_prog_plain, "u_matrix"), 1, GL_TRUE,
-		                   g_matrix);
-		glUniform1i(glGetUniformLocation(g_prog_plain, "u_panel"), g_matrix_on);
-		draw_quad(0, 0, (float)g_bezel_w, (float)g_bezel_h,
-		          (float)g_bezel_w, (float)g_bezel_h, turned);
-	}
-	if (overlay_live) {
-		float x0 = (float)((g_surface_w - g_ov_w) / 2);
-		float y0 = (float)(g_surface_h - g_ov_h - g_surface_h / 24);
-
-		glBindTexture(GL_TEXTURE_2D, g_overlay_tex);
-		glUseProgram(g_prog_plain);
-		glUniform1i(glGetUniformLocation(g_prog_plain, "u_tex"), 0);
-		glUniform2f(glGetUniformLocation(g_prog_plain, "u_size"),
-		            (float)g_ov_w, (float)g_ov_h);
-		glUniformMatrix3fv(glGetUniformLocation(g_prog_plain, "u_matrix"), 1, GL_TRUE,
-		                   g_matrix);
-		glUniform1i(glGetUniformLocation(g_prog_plain, "u_panel"), g_matrix_on);
-		draw_quad(x0, y0, (float)g_ov_w, (float)g_ov_h,
-		          (float)g_ov_w, (float)g_ov_h, turned);
-	}
+	/* The HDMI overlay over the whole output; the panel's and the notices in
+	 * the 4:3 frame */
+	if (hdmi_bezel)
+		draw_textured(g_bezel_tex, (float)g_bezel_w, (float)g_bezel_h, &pic,
+		              0, 0, (float)g_surface_w, (float)g_surface_h, false);
+	if (panel && g_bezel_tex)
+		draw_textured(g_bezel_tex, (float)g_bezel_w, (float)g_bezel_h, NULL,
+		              0, 0, (float)g_bezel_w, (float)g_bezel_h, turned);
+	if (overlay_live)
+		draw_textured(g_overlay_tex, (float)g_ov_w, (float)g_ov_h, NULL,
+		              (float)((g_surface_w - g_ov_w) / 2),
+		              (float)(g_surface_h - g_ov_h - g_surface_h / 24),
+		              (float)g_ov_w, (float)g_ov_h, turned);
 	if (osd_live)
 		draw_level_bar(osd_kind, osd_level, osd_max, turned);
 	if (lowbat)
