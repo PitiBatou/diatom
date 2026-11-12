@@ -1641,6 +1641,17 @@ static bool output_settings_stale(void)
 	return was >= 0 && was != (g_on_hdmi ? 1 : 0);
 }
 
+static bool g_output_failing;
+
+/* Retry on the next look; log a failure once until it clears */
+static void output_failed(const char *what)
+{
+	g_cable_built = -2;
+	if (!g_output_failing)
+		port_logf(DIATOM_LOG_ERROR, "arcs: %s after the cable moved; retrying", what);
+	g_output_failing = true;
+}
+
 /* On output change, recreate EGL/GBM surfaces while preserving the context,
  * shaders and textures. Keep the host surface 640x480, mode-set on the next
  * frame and restore panel backlight when leaving HDMI. */
@@ -1672,7 +1683,7 @@ static void output_follow(void)
 	g_gbm_surface = NULL;
 
 	if (!kms_find()) {
-		diatom_port_log(DIATOM_LOG_ERROR, "arcs: no output after the cable moved");
+		output_failed("no output");
 		return;
 	}
 	g_panel_w = g_mode.hdisplay;
@@ -1686,9 +1697,10 @@ static void output_follow(void)
 		                                       (EGLNativeWindowType)g_gbm_surface, NULL);
 	if (g_egl_surface == EGL_NO_SURFACE ||
 	    !eglMakeCurrent(g_egl_display, g_egl_surface, g_egl_surface, g_egl_context)) {
-		diatom_port_log(DIATOM_LOG_ERROR, "arcs: no surface after the cable moved");
+		output_failed("no surface");
 		return;
 	}
+	g_output_failing = false;
 	glViewport(0, 0, g_panel_w, g_panel_h);
 	target_set(g_panel_w, g_panel_h);
 	g_crtc_lit = false;
