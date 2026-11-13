@@ -159,16 +159,22 @@ void diatom_env_core_log_summary(void)
  * the audio is doing.
  *
  * GET_AUDIO_VIDEO_ENABLE, the call meant for this, does nothing for mGBA: its
- * libretro core never asks. */
+ * libretro core never asks.
+ * RikuGame: Snes9x and FBNeo ask it every frame and skip drawing when video is
+ * off, with no frameskip option of their own, so a frame not shown is
+ * answered with video off there too. */
 static retro_audio_buffer_status_callback_t g_frame_status;
+static bool g_av_asked;            /* RikuGame: the core asks GET_AUDIO_VIDEO_ENABLE */
+static bool g_video_on = true;     /* RikuGame: what that call answers */
 
 bool diatom_env_frame_skippable(void)
 {
-	return g_frame_status != NULL;
+	return g_frame_status != NULL || g_av_asked;   /* RikuGame */
 }
 
 void diatom_env_frame_shown(bool shown)
 {
+	g_video_on = shown;   /* RikuGame */
 	/* Full when shown, empty when not, so a frameskip by threshold
 	 * ("auto_threshold") answers the same as "auto" */
 	if (g_frame_status) g_frame_status(true, shown ? 100 : 0, !shown);
@@ -258,7 +264,10 @@ static bool env_cb(unsigned cmd, void *data)
 		*(unsigned *)data = (unsigned)g_caps->audio_rate;
 		return true;
 	case MASK(RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE):
-		*(int *)data = 3;              /* both enabled; asked every frame */
+		/* RikuGame: audio enabled; video off for a frame fast forward won't
+		 * show (diatom_env_frame_shown), on otherwise */
+		g_av_asked = true;
+		*(int *)data = (g_video_on ? 1 : 0) | 2;
 		return true;
 	case MASK(RETRO_ENVIRONMENT_SET_AUDIO_BUFFER_STATUS_CALLBACK): {
 		/* Not for the audio: it is how a core's frameskip learns which frames
@@ -783,6 +792,8 @@ void diatom_env_bind(diatom_core *c, diatom_policy *p, diatom_port_caps *caps)
 	/* The last core's, and never this one's: a core that wants it hands it
 	 * over again as it loads the game (mGBA does, in retro_load_game). */
 	g_frame_status = NULL;
+	g_av_asked = false;   /* RikuGame: asked again at its first frame */
+	g_video_on = true;
 
 	/* Bind the option table BEFORE set_environment: a core declares its
 	 * options from inside that call, and they must land in its own table. */
