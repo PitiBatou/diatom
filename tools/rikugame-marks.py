@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """RikuGame's markers: every change to an upstream file carries one, files
-that are wholly ours carry none. Compares the working tree with the upstream
-branch (RIKUGAME_BASE, default origin/main); skips when that is missing.
+that are wholly ours carry none. Compares the working tree with where it
+left the upstream branch (the merge base with RIKUGAME_BASE, default
+origin/main), so a fetch of newer upstream work doesn't count as our changes;
+skips when that branch is missing.
 
 A change is a hunk of git diff -U0. It is marked when one of its added lines
 holds "RikuGame"; when it follows a marked hunk within four lines (git splits
@@ -43,10 +45,12 @@ def unmarked(path):
 
 
 def main():
+    global BASE
     if subprocess.run(['git', 'rev-parse', '-q', '--verify', BASE],
                       capture_output=True).returncode:
         print('rikugame-marks: no %s here, skipped' % BASE)
         return 0
+    BASE = git('merge-base', 'HEAD', BASE).strip() or BASE
     fails = 0
     for f in files('M'):
         for start, count in unmarked(f):
