@@ -71,8 +71,9 @@ its middle behind the menu and the sides around it.
 
 FBNeo's vertical games ask for SET_ROTATION, and the ARC-S port takes it.
 `apply_display` (`src/main.c`) places the game by its turned shape, at the
-aspect the core reports. Saved pictures are turned as the game is
-(`write_preview`).
+aspect the core reports, which is already the turned game's (3:4 for a
+vertical shooter). Saved pictures are turned as the game is, their frame held
+to the inverse of that aspect (`write_preview`).
 
 - **Hooks:** `diatom_port_set_rotation`, asked by `src/env.c`;
   `diatom_env_reset_rotation`, before each load (`src/core.c`).

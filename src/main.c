@@ -168,11 +168,14 @@ static bool write_preview(const char *path)
 	 * differs by more than 1.5x; preserve closer frames. sw/sh describe
 	 * the image before rotation. */
 	int sw = fw, sh = fh;
-	if (g_base_aspect > 0 && fw > 0 && fh > 0) {
+	/* The frame is the unturned image, and a turned game's aspect is the
+	 * turned one's, so the frame is held to its inverse */
+	double base = g_base_aspect > 0 && (turns & 1) ? 1.0 / g_base_aspect : g_base_aspect;
+	if (base > 0 && fw > 0 && fh > 0) {
 		double fa = (double)fw / fh;
 
-		if (fa > g_base_aspect * 1.5)      sw = (int)(fh * g_base_aspect + 0.5);
-		else if (fa < g_base_aspect / 1.5) sh = (int)(fw / g_base_aspect + 0.5);
+		if (fa > base * 1.5)      sw = (int)(fh * base + 0.5);
+		else if (fa < base / 1.5) sh = (int)(fw / base + 0.5);
 	}
 	int w = (turns & 1) ? sh : sw, h = (turns & 1) ? sw : sh;
 	size_t row = (size_t)w * 3, pad = (4 - (row & 3)) & 3;
@@ -557,11 +560,11 @@ static void apply_display(int mode, diatom_filter filter)
 	g_mode   = mode;
 	g_filter = filter;
 	/* A game the core turned a quarter (SET_ROTATION) is placed as it will be
-	 * seen: its sides swapped and its shape inverted */
-	if (diatom_env_rotation() & 1)
+	 * seen: its sides swapped. Its aspect ratio is already the turned game's,
+	 * as FBNeo gives it (BurnDrvGetAspect, 3:4 for a vertical shooter) */
+	if (diatom_env_rotation() & 1)   /* RikuGame */
 		g_dst = diatom_scale_rect(diatom_modes[mode].mode, g_base_h, g_base_w,
-		                          g_base_aspect > 0 ? 1.0 / g_base_aspect : 0,
-		                          g_caps.surface_w, g_caps.surface_h);
+		                          g_base_aspect, g_caps.surface_w, g_caps.surface_h);
 	else
 		g_dst = diatom_scale_rect(diatom_modes[mode].mode, g_base_w, g_base_h,
 		                          g_base_aspect, g_caps.surface_w, g_caps.surface_h);
