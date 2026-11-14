@@ -1,3 +1,5 @@
+> **RikuGame's fork.** This is the `diatom` of [RikuGame](https://github.com/PitiBatou/RikuGame), a port of TortOS, diatom and plastron to the Anbernic RG ARC-S. The work is on the `arc-s` branch; what it changes is in [RIKUGAME.md](RIKUGAME.md). Everything below is Eric Reinsmidt's upstream README, unchanged: for diatom itself, see [ericreinsmidt/diatom](https://github.com/ericreinsmidt/diatom).
+
 <p align="center">
   <img src="docs/diatom-card.png" alt="diatom: a minimal libretro frontend" width="100%">
 </p>
