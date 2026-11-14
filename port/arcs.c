@@ -116,6 +116,9 @@ static bool g_present_debug;
 /* GL objects, all owned by the thread. */
 static GLuint g_prog_plain, g_prog_sharp, g_prog_solid;
 static GLuint g_frame_tex, g_overlay_tex;
+/* The width TortOS lays its screens out for (TORTOS_SCREEN_W); its notices
+ * and its battery dot are scaled from it to the surface */
+#define LAUNCHER_W 1024.0f
 static int    g_tex_w = -1, g_tex_h = -1;
 static diatom_pixfmt g_tex_fmt;
 
@@ -745,10 +748,13 @@ static void draw_level_bar(int kind, int level, int max, bool turned)
 }
 
 /* The launcher's battery dot: radius 9, centered 34 pixels from the top and
- * right edges */
+ * right edges of its 1024-wide screen, so the same size and place as on the
+ * shelf */
 static void draw_low_battery(bool turned)
 {
-	const int r = 9, cx = g_surface_w - 34, cy = 34;
+	const float k = (float)g_surface_w / LAUNCHER_W;
+	const int r = (int)(9 * k + 0.5f), in = (int)(34 * k + 0.5f);
+	const int cx = g_surface_w - in, cy = in;
 	int dy;
 
 	for (dy = -r; dy <= r; dy++) {
@@ -1212,11 +1218,16 @@ static void draw_scene(const mailbox_frame *f, bool overlay_live, bool osd_live,
 	if (panel && g_bezel_tex)
 		draw_textured(g_bezel_tex, (float)g_bezel_w, (float)g_bezel_h, NULL,
 		              0, 0, (float)g_bezel_w, (float)g_bezel_h, turned);
-	if (overlay_live)
+	if (overlay_live) {
+		/* A notice comes in TortOS's pixels and is drawn at the
+		 * same share of the 640-wide surface */
+		float nw = g_ov_w * (float)g_surface_w / LAUNCHER_W;
+		float nh = g_ov_h * (float)g_surface_w / LAUNCHER_W;
 		draw_textured(g_overlay_tex, (float)g_ov_w, (float)g_ov_h, NULL,
-		              (float)((g_surface_w - g_ov_w) / 2),
-		              (float)(g_surface_h - g_ov_h - g_surface_h / 24),
-		              (float)g_ov_w, (float)g_ov_h, turned);
+		              ((float)g_surface_w - nw) / 2,
+		              (float)g_surface_h - nh - (float)(g_surface_h / 24),
+		              nw, nh, turned);
+	}
 	if (osd_live)
 		draw_level_bar(osd_kind, osd_level, osd_max, turned);
 	if (lowbat)
@@ -1471,8 +1482,9 @@ static bool gl_start(void)
 	glBindTexture(GL_TEXTURE_2D, g_overlay_tex);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+	/* Linear: a notice is drawn smaller than it was rendered */
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_R, GL_BLUE);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_B, GL_RED);
 	glViewport(0, 0, g_panel_w, g_panel_h);
