@@ -18,4 +18,18 @@ void rg_ports_start(diatom_core *c);
 /* The game has ended: no core to tell, nothing chosen */
 void rg_ports_stop(void);
 
+/* Ports 1-3 at load, for players 2-4: a joypad on each, or, on the cores
+ * that wait for a claim, nothing until a pad claims that player (a game
+ * that asks every connected pad to confirm, such as Virtual On's device
+ * select, then sees only the pads in use) */
+void rg_ports_players(diatom_core *c, const char *library_name);
+
+/* Once a turn of the main loop: plugs a joypad into a waiting port whose
+ * player a pad has claimed */
+void rg_ports_frame(void);
+
+/* Whether a pad has claimed this player (0 is player 1). The port answers;
+ * without a pairing, no player is claimed. */
+bool diatom_port_player_claimed(int player);
+
 #endif

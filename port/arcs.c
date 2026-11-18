@@ -2173,6 +2173,13 @@ uint32_t diatom_port_input_state(void) { return g_buttons | g_ext; }
 /* The external pads' bits, which skip the launcher's map (env.c) */
 uint32_t diatom_port_input_state_ext(void) { return g_ext; }
 
+/* Whether a pad has claimed the player (0 is player 1): rikugame_ports.c
+ * leaves a waiting core's port empty until then */
+bool diatom_port_player_claimed(int player)
+{
+	return player >= 0 && player < PADS_PLAYERS && g_pads.claim[player][0];
+}
+
 /* Players 2 to 4, the pads that claimed them (arcs_pads.h), as
  * Diatom's buttons through the built-in pad's codes, as player 1's are */
 uint32_t diatom_port_input_state_player(int player)

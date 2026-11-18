@@ -1373,13 +1373,8 @@ static int run_session_inner(const diatom_session *sn)
 	 * which is still unused, and a launcher that knows to ask. Digital-only
 	 * input removes axes, not device types. */
 	g_core->set_controller_port_device(0, RETRO_DEVICE_JOYPAD);
-	/* RikuGame: ports 1-3 start as joypads for players 2-4 */
-	{
-		unsigned p;
-
-		for (p = 1; p <= 3; p++)
-			g_core->set_controller_port_device(p, RETRO_DEVICE_JOYPAD);
-	}
+	/* RikuGame: ports 1-3 for players 2-4 (src/rikugame_ports.h) */
+	rg_ports_players(g_core, si.library_name);
 	/* RikuGame: multitap overrides apply after default joypads */
 	rg_ports_start(g_core);
 
@@ -1568,6 +1563,7 @@ static int run_session_inner(const diatom_session *sn)
 		g_audio_fast = fast || rw;   /* RikuGame: rewind is silent */
 		if (!rw && rw_was) diatom_rewind_released();
 		rw_was = rw;
+		rg_ports_frame();   /* RikuGame: a claimed player's port plugged in */
 		/* Only the last frame of a turn is drawn on the panel, so fast, a core
 		 * with a frameskip runs the frames before it unshown and skips their
 		 * drawing (env.c, diatom_env_frame_shown). A frame runs unshown while

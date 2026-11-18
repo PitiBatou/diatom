@@ -10,6 +10,17 @@
 
 static unsigned     g_dev[RG_PORTS];     /* 0: not chosen, a plain pad */
 static diatom_core *g_core;              /* while a game runs */
+static bool         g_wait;              /* players' ports wait for a claim */
+static bool         g_plugged[RG_PORTS]; /* a device was given to the port */
+
+/* The cores whose players' ports start empty, by library name prefix */
+static const char *const g_wait_cores[] = { "Yabadabadoo" };
+
+__attribute__((weak)) bool diatom_port_player_claimed(int player)
+{
+	(void)player;
+	return false;
+}
 
 static void give(unsigned port)
 {
@@ -46,4 +57,37 @@ void rg_ports_stop(void)
 {
 	g_core = NULL;
 	memset(g_dev, 0, sizeof g_dev);
+	g_wait = false;
+	memset(g_plugged, 0, sizeof g_plugged);
+}
+
+void rg_ports_players(diatom_core *c, const char *library_name)
+{
+	unsigned p;
+	size_t   i;
+
+	g_wait = false;
+	for (i = 0; library_name && i < sizeof g_wait_cores / sizeof g_wait_cores[0]; i++)
+		if (!strncmp(library_name, g_wait_cores[i], strlen(g_wait_cores[i])))
+			g_wait = true;
+	for (p = 1; p < RG_PORTS; p++) {
+		c->set_controller_port_device(p, g_wait ? RETRO_DEVICE_NONE : RETRO_DEVICE_JOYPAD);
+		g_plugged[p] = !g_wait;
+	}
+	if (g_wait)
+		fprintf(stderr, "diatom: ports 1-3 empty until their players are claimed\n");
+}
+
+void rg_ports_frame(void)
+{
+	unsigned p;
+
+	if (!g_wait || !g_core)
+		return;
+	for (p = 1; p < RG_PORTS; p++)
+		if (!g_plugged[p] && diatom_port_player_claimed((int)p)) {
+			g_core->set_controller_port_device(p, g_dev[p] ? g_dev[p] : RETRO_DEVICE_JOYPAD);
+			g_plugged[p] = true;
+			fprintf(stderr, "diatom: player %u claimed, port %u plugged in\n", p + 1, p);
+		}
 }

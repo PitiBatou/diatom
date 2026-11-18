@@ -152,7 +152,10 @@ so two of the same model are two players.
 ## Local multiplayer
 
 Ports 1 to 3 are made joypads for players 2 to 4, and `cb_input_state`
-answers them from `diatom_port_input_state_player` by the identity map. The
+answers them from `diatom_port_input_state_player` by the identity map. On
+the cores listed in `src/rikugame_ports.c` (Yabadabadoo) they start empty, and
+each gets its joypad when a pad claims that player
+(`diatom_port_player_claimed`), as a pad plugged in. The
 ARC-S port claims players by press: the first external pad joins player 1,
 the next are 2 to 4, and a pad that goes keeps its player. The launcher's
 Reassign arrives as `/tmp/arcs-pads-assign`. A player's pad going mid-game
@@ -167,8 +170,9 @@ who writes and reads each, and how.
 
 - **Ours:** `port/arcs_pads.h`, `port/arcs_pads_rules.h`, the same files as
   TortOS's `src/device/` copies.
-- **Hooks:** `set_controller_port_device` for ports 1 to 3 (`src/main.c`);
-  `diatom_port_input_state_player` (`src/env.c`).
+- **Hooks:** `rg_ports_players` for ports 1 to 3 and `rg_ports_frame` in the
+  main loop (`src/main.c`); `diatom_port_input_state_player` (`src/env.c`);
+  `diatom_port_player_claimed` (`port/arcs.c`).
 - **Checks:** `make check-padrules` runs the rules on made-up pads (press to
   claim, four players, reconnect, a pad seen twice, two of one model, no
   unique id, Reassign, gone while paused); `make check-pads` compares the

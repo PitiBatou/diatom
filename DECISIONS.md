@@ -44,6 +44,10 @@ each choice. RIKUGAME.md maps where we differ from upstream; RECORDS.md
   took their places (2026-11-08).
 - **SDL's signal handlers are off:** SDL swallowed SIGTERM before diatom's own
   handler saw it (2026-08-30).
+- **The Saturn's players 2-4 ports start empty and are plugged in on a claim:**
+  with a joypad on every port, Virtual On's device select waited for Start on
+  port 2 as well, as a Saturn with two pads would (2026-11-19). Saturn only for
+  now; the other systems are meant to follow, each after a multiplayer test.
 
 ## NTSC look (32X, PC Engine)
 
