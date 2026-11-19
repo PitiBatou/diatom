@@ -192,14 +192,19 @@ adapters are core options and need nothing here.
 - **Ours:** `src/rikugame_ports.[ch]`.
 - **Hooks:** two calls in `src/main.c`, one in `src/options.c`.
 
-## The NTSC look for the 32X and PC Engine
+## The NTSC look for the 32X, PC Engine, PlayStation and Saturn
 
-PicoDrive and Beetle SuperGrafx have no NTSC filter of their own.
+PicoDrive, Beetle SuperGrafx, PCSX ReARMed and Yabadabadoo have no NTSC
+filter of their own.
 `src/rikugame_ntsc.c` applies blargg's (`vendor/blargg`, LGPL 2.1) to each
 frame the core hands over. On PicoDrive it uses the Mega Drive's, as Genesis
 Plus GX does (`md_ntsc` at 320 wide, `sms_ntsc` at 256). On Beetle
 SuperGrafx it uses `snes_ntsc`: exact in the 256-wide mode (the same
-5.37 MHz pixel clock), an approximation in 352 and 512, as Mesen2's is.
+5.37 MHz pixel clock), an approximation in 352 and 512, as Mesen2's is. The
+PlayStation and Saturn span both clocks, so each width takes the nearer:
+`snes_ntsc` at 256, `md_ntsc` from 289 to 400 (320, 352, 368; exact at
+320); their hi-res modes (512 to 704) stay unfiltered, as the hi-res filter
+costs several times a 320-wide frame's.
 
 The launcher sends `rikugame_ntsc=composite|svideo|rgb|monochrome`. The
 tables are made at load and when the signal changes, never on a game frame:
