@@ -14,7 +14,7 @@ static bool         g_wait;              /* players' ports wait for a claim */
 static bool         g_plugged[RG_PORTS]; /* a device was given to the port */
 
 /* The cores whose players' ports start empty, by library name prefix */
-static const char *const g_wait_cores[] = { "Yabadabadoo" };
+static const char *const g_wait_cores[] = { "Yabanjin" };
 
 __attribute__((weak)) bool diatom_port_player_claimed(int player)
 {

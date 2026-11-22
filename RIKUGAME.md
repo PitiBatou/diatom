@@ -153,7 +153,7 @@ so two of the same model are two players.
 
 Ports 1 to 3 are made joypads for players 2 to 4, and `cb_input_state`
 answers them from `diatom_port_input_state_player` by the identity map. On
-the cores listed in `src/rikugame_ports.c` (Yabadabadoo) they start empty, and
+the cores listed in `src/rikugame_ports.c` (Yabanjin) they start empty, and
 each gets its joypad when a pad claims that player
 (`diatom_port_player_claimed`), as a pad plugged in. The
 ARC-S port claims players by press: the first external pad joins player 1,
@@ -194,7 +194,7 @@ adapters are core options and need nothing here.
 
 ## The NTSC look for the 32X, PC Engine, PlayStation and Saturn
 
-PicoDrive, Beetle SuperGrafx, PCSX ReARMed and Yabadabadoo have no NTSC
+PicoDrive, Beetle SuperGrafx, PCSX ReARMed and Yabanjin have no NTSC
 filter of their own.
 `src/rikugame_ntsc.c` applies blargg's (`vendor/blargg`, LGPL 2.1) to each
 frame the core hands over. On PicoDrive it uses the Mega Drive's, as Genesis

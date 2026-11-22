@@ -1,5 +1,5 @@
 /* An NTSC look for PicoDrive, Beetle SuperGrafx, PCSX ReARMed and
- * Yabadabadoo. See src/rikugame_ntsc.h. */
+ * Yabanjin. See src/rikugame_ntsc.h. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -52,7 +52,7 @@ void rg_ntsc_core(const char *name)
 	g_family = !name ? NONE
 	         : !strcmp(name, "PicoDrive") ? MEGA
 	         : !strncmp(name, "Beetle SuperGrafx", 17) || !strncmp(name, "Beetle PCE", 10) ? PCE
-	         : !strcmp(name, "PCSX-ReARMed") || !strncmp(name, "Yabadabadoo", 11) ? WIDE
+	         : !strcmp(name, "PCSX-ReARMed") || !strncmp(name, "Yabanjin", 8) ? WIDE
 	         : NONE;
 	/* And at load, for a signal sent before the core was known */
 	g_ready = false;
@@ -88,7 +88,7 @@ static bool make_tables(void)
 	}
 	fprintf(stderr, "diatom: NTSC look %s for %s\n", SIGNALS[g_signal],
 	        g_family == MEGA ? "PicoDrive" : g_family == PCE ? "Beetle SuperGrafx"
-	        : "PCSX ReARMed or Yabadabadoo");
+	        : "PCSX ReARMed or Yabanjin");
 	g_ready = true;
 	return true;
 }
