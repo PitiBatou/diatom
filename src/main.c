@@ -27,6 +27,7 @@
 #include "rikugame_ntsc.h"    /* RikuGame: the NTSC look */
 #include "rewind.h"   /* RikuGame: rewind */
 #include "rikugame_hotkeys.h"   /* RikuGame: Select's hotkeys */
+#include "rikugame_disc.h"      /* RikuGame: the drive light */
 
 /* --- the frame the core last handed us ----------------------------------- */
 static void       *g_frame;
@@ -2010,6 +2011,7 @@ static int run_session_inner(const diatom_session *sn)
 	diatom_rewind_stop();   /* RikuGame: frees rewind memory, logs its summary */
 	rg_ports_stop();        /* RikuGame: clears controller-device overrides */
 	rg_ntsc_stop();         /* RikuGame: and with no NTSC look */
+	rg_disc_reset();        /* RikuGame: the drive light goes out */
 
 	if (fast_frames)
 		step_report(g_speed, step_frames, step_periods,

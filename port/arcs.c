@@ -43,6 +43,7 @@
 #include "arcs_pads.h"      /* External controllers */
 #define PERF_TTF                 /* the overlay's text in a TrueType face */
 #include "arcs_perf.h"      /* The performance overlay's pictures */
+#include "arcs_disc.h"      /* The disc mark's shapes */
 
 #define AUDIO_RATE 48000
 /* Audio capacity is 4096 frames (about 85 ms at 48 kHz); rate control targets
@@ -141,6 +142,13 @@ static bool           g_ov_dirty;           /* a new image to upload */
 static uint64_t g_osd_until;
 static int      g_osd_level, g_osd_max, g_osd_kind;   /* kind 0 volume, 1 brightness */
 static bool     g_lowbat, g_lowbat_blink;   /* the low-battery disc; under g_mx */
+
+/* The disc mark (port/arcs_disc.h): the core's drive light, when it last
+ * went out, and which mark DISC_FILE asks for */
+static atomic_bool      g_disc_lit;
+static _Atomic uint64_t g_disc_out_us;
+static _Atomic unsigned g_disc_reads;    /* times it lit, this game */
+static int              g_disc_kind;   /* presenting thread */
 
 /* The performance overlay (port/arcs_perf.h): its level from PERF_FILE, the
  * panel the sampling thread drew, the graph the presenting thread draws each
@@ -798,6 +806,76 @@ static void draw_low_battery(bool turned)
 	}
 }
 
+/* A core's drive light, from diatom (src/rikugame_disc.h) */
+void diatom_port_disc_led(bool on)
+{
+	if (!on && atomic_load(&g_disc_lit)) atomic_store(&g_disc_out_us, diatom_port_now_us());
+	if (on && !atomic_load(&g_disc_lit)) atomic_fetch_add(&g_disc_reads, 1);
+	atomic_store(&g_disc_lit, on);
+}
+
+/* DISC_FILE, twice a second: the mark this game's shelf has, 0 for none */
+static void disc_refresh(void)
+{
+	static uint64_t last;
+	uint64_t now = diatom_port_now_us();
+	char b[16] = "";
+	FILE *f;
+
+	if (now - last < 500000) return;
+	last = now;
+	if ((f = fopen(DISC_FILE, "r"))) {
+		if (!fgets(b, sizeof b, f)) b[0] = '\0';
+		fclose(f);
+	}
+	g_disc_kind = atoi(b);
+	if (g_disc_kind != DISC_CD && g_disc_kind != DISC_FLOPPY) g_disc_kind = DISC_NONE;
+}
+
+/* The mark to draw now: while the light is on and a moment after, steady
+ * (the disc's turning says it is busy) */
+static int disc_shown(uint64_t now)
+{
+	disc_refresh();
+	if (g_disc_kind == DISC_NONE) return DISC_NONE;
+	if (!atomic_load(&g_disc_lit) && now - atomic_load(&g_disc_out_us) > DISC_HOLD_US)
+		return DISC_NONE;
+	return g_disc_kind;
+}
+
+/* In the bottom-right corner, as far in as the battery dot is at the top:
+ * this frame's picture of it (the disc turning), uploaded and drawn; nearest
+ * on the panel, where it is drawn at its own size, linear on HDMI */
+static GLuint  g_disc_tex;   /* presenting thread */
+static uint8_t g_disc_px[DISC_SIZE * DISC_SIZE * 4];
+
+static void draw_disc(int kind, bool turned)
+{
+	const float k = (float)g_surface_w / LAUNCHER_W;
+	const int in = (int)(34 * k + 0.5f);
+	const GLint filter = turned ? GL_NEAREST : GL_LINEAR;
+
+	disc_draw(g_disc_px, kind, disc_angle(diatom_port_now_us()));
+	if (!g_disc_tex) {
+		glGenTextures(1, &g_disc_tex);
+		glBindTexture(GL_TEXTURE_2D, g_disc_tex);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, DISC_SIZE, DISC_SIZE, 0,
+		             GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+	}
+	glBindTexture(GL_TEXTURE_2D, g_disc_tex);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+	glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+	glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, DISC_SIZE, DISC_SIZE,
+	                GL_RGBA, GL_UNSIGNED_BYTE, g_disc_px);
+	draw_textured(g_disc_tex, DISC_SIZE, DISC_SIZE, NULL,
+	              (float)(g_surface_w - in - DISC_SIZE / 2),
+	              (float)(g_surface_h - in - DISC_SIZE / 2),
+	              DISC_SIZE, DISC_SIZE, turned);
+}
+
 /* The newest turns as graph points, each the time to the next turn's start
  * over the refreshes it stood for; a pause's gap draws as one frame */
 static int perf_points(perf_point *pts, int n, double target_ms)
@@ -1221,7 +1299,7 @@ void diatom_port_display_mode(const char *name)
 /* Draws one frame and whatever is over it onto the current target */
 static void draw_scene(const mailbox_frame *f, bool overlay_live, bool osd_live,
                        int osd_kind, int osd_level, int osd_max, bool lowbat,
-                       int perf, bool turned)
+                       int perf, int disc, bool turned)
 {
 	GLuint prog;
 	GLint  filter;
@@ -1375,6 +1453,8 @@ static void draw_scene(const mailbox_frame *f, bool overlay_live, bool osd_live,
 		draw_low_battery(turned);
 	if (perf)
 		draw_perf(perf, turned);
+	if (disc)
+		draw_disc(disc, turned);
 	glDisable(GL_BLEND);
 }
 
@@ -2188,7 +2268,7 @@ static bool capture_front(int front, const char *path)
 	upload_frame(&g_frames[front]);
 	g_capture_panel = !g_on_hdmi;
 	/* Without the performance overlay: a capture is a save's picture */
-	draw_scene(&g_frames[front], false, false, 0, 0, 0, false, 0, false);
+	draw_scene(&g_frames[front], false, false, 0, 0, 0, false, 0, 0, false);
 	g_capture_panel = false;
 	glReadPixels(0, 0, cw, g_surface_h, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
 
@@ -2407,7 +2487,7 @@ static void *present_thread(void *arg)
 		upload_frame(&g_frames[frame]);
 		perf = perf_prepare();
 		draw_scene(&g_frames[frame], ov_live, osd_live, osd_kind, osd_level,
-		           osd_max, lowbat, perf, g_turned);
+		           osd_max, lowbat, perf, disc_shown(t0), g_turned);
 		eglSwapBuffers(g_egl_display, g_egl_surface);
 		{
 			uint64_t spent = diatom_port_now_us() - t0;
@@ -2533,6 +2613,11 @@ void diatom_port_session_summary(void)
 
 	atomic_store(&g_stat_have_seq, false);
 	atomic_store(&g_perf_session_end, true);   /* a recording ends with its game */
+	{
+		unsigned reads = atomic_exchange(&g_disc_reads, 0);
+
+		if (reads) printf("diatom: disc light on %u times\n", reads);
+	}
 	printf("diatom: screen %llu frames shown, %llu replaced before showing, %llu refreshes "
 	       "repeated, %llu long gaps; draw avg %.2f ms max %.2f ms\n",
 	       (unsigned long long)shown, (unsigned long long)replaced,

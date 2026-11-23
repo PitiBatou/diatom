@@ -144,6 +144,10 @@ typedef struct {
 } diatom_perf_turn;
 void diatom_port_perf_turn(const diatom_perf_turn *t);
 
+/* RikuGame: a core's disc drive light (src/rikugame_disc.h), on while it
+ * reads; for a port's disc mark. Optional: the weak default lets it be. */
+void diatom_port_disc_led(bool on);
+
 /* An image composited over the presented frame for a while, in SCREEN space -
  * the same job the port already does for its own level bar, which is why it
  * lives here rather than in the host: the OSD is drawn after scaling, and a

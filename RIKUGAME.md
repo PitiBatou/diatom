@@ -153,6 +153,26 @@ leave the overlay out.
   the pictures in `build/<port>/perf-*.ppm`) and reads the device's
   `/proc/stat` and Panfrost fdinfo.
 
+## The disc mark
+
+A core's lights come through libretro's LED interface; LED 1, the drive's
+(as Beetle PSX and Genesis Plus GX Wide number it), goes to the port. The
+ARC-S port shows a small disc, or on the Famicom Disk System its yellow
+card, in the bottom-right corner while it is lit and 0.4 s after; the disc
+turns, two bands of light sweeping round it once in 1.4 s, drawn smooth
+each frame into a small texture. It shows when TortOS asks for it in `/tmp/arcs-disc` (`DISC_FILE`). Captures
+leave it out. The game's summary says how many times it lit.
+
+- **Ours:** `src/rikugame_disc.[ch]` (the interface, the weak
+  `diatom_port_disc_led`); `port/arcs_disc.h` (the marks' shapes); in
+  `port/arcs.c`, `disc_refresh`, `disc_shown` and `draw_disc`.
+- **Hooks:** `RETRO_ENVIRONMENT_GET_LED_INTERFACE` in `src/env.c`;
+  `diatom_port_disc_led` in `include/diatom_port.h`; `rg_disc_reset` at a
+  game's end in `src/main.c`.
+- **Checks:** `make check-disc` checks the pictures (clear corners and hole,
+  a solid face, the light moving and a whole turn coming back) and draws a
+  turn of them (`build/<port>/disc.ppm`).
+
 ## Rewind
 
 Held on Select+L1 (Hotkeys). While it runs, the game runs backwards, muted.

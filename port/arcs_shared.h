@@ -59,6 +59,10 @@ static const unsigned char bright_ladder[] = {
  *                        the game's name. TortOS writes it before each game
  *                        and on a change; Diatom's port reads it four times
  *                        a second. Absent: off.
+ *   DISC_FILE            the disc mark the game's shelf has: "0" none or off,
+ *                        "1" a disc, "2" the Famicom Disk System's card.
+ *                        TortOS writes it before each game and on a change;
+ *                        Diatom's port reads it twice a second.
  *
  * The controllers' four files (/tmp/arcs-pads*) are in arcs_pads_rules.h. */
 #define LEVELS_FILE          "/tmp/arcs-levels"
@@ -70,6 +74,7 @@ static const unsigned char bright_ladder[] = {
 #define OUTPUT_MOVED_FILE    "/tmp/arcs-output-moved"
 #define HDMI_MOVED_FILE      "/tmp/arcs-hdmi-moved"
 #define PERF_FILE            "/tmp/arcs-perf"
+#define DISC_FILE            "/tmp/arcs-disc"
 
 /* Writes text to path.new and renames it over path, so a reader sees the old
  * file or the new one, never part of one. False on any failure, the old file

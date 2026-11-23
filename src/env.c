@@ -15,6 +15,7 @@
 
 #include "cheevos.h"
 #include "diatom.h"
+#include "rikugame_disc.h"   /* RikuGame: the drive light */
 
 #define MASK(x) ((x) & 0xffff)   /* experimental commands carry 0x10000 */
 
@@ -264,6 +265,11 @@ static bool env_cb(unsigned cmd, void *data)
 		fprintf(stderr, "diatom: core turned the game %u quarter(s)\n", r);
 		return true;
 	}
+
+	/* RikuGame: a core's lights; LED 1, its drive, is the port's disc mark */
+	case MASK(RETRO_ENVIRONMENT_GET_LED_INTERFACE):
+		if (data) ((struct retro_led_interface *)data)->set_led_state = rg_disc_led;
+		return true;
 
 	/* ---- audio ---------------------------------------------------------- */
 	case MASK(RETRO_ENVIRONMENT_GET_TARGET_SAMPLE_RATE):
