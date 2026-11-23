@@ -52,8 +52,14 @@ each choice. RIKUGAME.md maps where we differ from upstream; RECORDS.md
 ## Performance overlay
 
 - **Four levels as the Steam Deck's, recording to CSV** (Bap, 2026-11-23).
-  Text at twice a 5x7 font's size, 12 pixels a character: readable on the
-  4-inch 640x480 panel; the full panel, 21 columns, takes 262 of the 640.
+- **A smooth face, not a pixel font** (Bap: the 5x7 font at twice its size
+  was too blocky). TortOS's Josefin Sans came first; its pointed M and N
+  draw a pixel low at 16 pixels (half-lit tips), in SDL_ttf's own rendering
+  too, so EMU, RAM and VSYNC looked uneven. **Fira Sans** at 15 pixels (Bap,
+  2026-11-24, from Fira, Noto, DejaVu and Roboto side by side): flat
+  capitals, compact, so the panel stays narrow. Its figures are
+  proportional, so digits sit in cells as wide as the widest. The 5x7 font
+  stays for a card without the file.
 - **Drawn as two textures:** the panel, drawn by the sampling thread twice a
   second, and the graph, drawn and uploaded each frame. Drawing them in
   rectangles would be thousands of draw calls a frame. On the device

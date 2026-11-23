@@ -41,6 +41,7 @@
 #define ARCS_PADS_CLAIM             /* this side feeds the game: players claimed */
 #include "arcs_shared.h"     /* What the launcher and Diatom share */
 #include "arcs_pads.h"      /* External controllers */
+#define PERF_TTF                 /* the overlay's text in a TrueType face */
 #include "arcs_perf.h"      /* The performance overlay's pictures */
 
 #define AUDIO_RATE 48000
@@ -153,10 +154,12 @@ static _Atomic int      g_perf_level;
 static pthread_mutex_t  g_perf_mx = PTHREAD_MUTEX_INITIALIZER;
 static perf_canvas      g_perf_panel;             /* under g_perf_mx */
 static int              g_perf_panel_level;       /* under g_perf_mx */
+static perf_layout      g_perf_panel_layout;      /* under g_perf_mx */
 static bool             g_perf_panel_new;         /* under g_perf_mx */
 static double           g_perf_target_ms = 1000.0 / 60.0;   /* under g_perf_mx */
 static GLuint           g_perf_tex, g_perf_graph_tex;       /* presenting thread */
 static int              g_perf_tex_w, g_perf_tex_h, g_perf_tex_level;
+static perf_layout      g_perf_tex_layout;
 static perf_canvas      g_perf_graph;
 static int              g_perf_graph_w, g_perf_graph_h;
 static _Atomic uint64_t g_perf_osd_us, g_perf_osd_n;
@@ -852,13 +855,14 @@ static int perf_prepare(void)
 		g_perf_tex_w = g_perf_panel.w;
 		g_perf_tex_h = g_perf_panel.h;
 		g_perf_tex_level = g_perf_panel_level;
+		g_perf_tex_layout = g_perf_panel_layout;
 		g_perf_panel_new = false;
 	}
 	target_ms = g_perf_target_ms;
 	pthread_mutex_unlock(&g_perf_mx);
 	if (!g_perf_tex || g_perf_tex_level != level) return 0;
 
-	l = perf_layout_of(level);
+	l = g_perf_tex_layout;
 	if (l.gw > 0 && perf_canvas_size(&g_perf_graph, l.gw, l.gh)) {
 		int n = perf_points(pts, l.gw, target_ms);
 
@@ -888,7 +892,7 @@ static int perf_prepare(void)
  * where it is drawn at its own size, linear when scaled up for HDMI */
 static void draw_perf(int level, bool turned)
 {
-	perf_layout l = perf_layout_of(level);
+	perf_layout l = g_perf_tex_layout;
 	GLint filter = turned ? GL_NEAREST : GL_LINEAR;
 
 	glBindTexture(GL_TEXTURE_2D, g_perf_tex);
@@ -1550,6 +1554,9 @@ static void show_frame(void)
 
 /* Recordings, a pair of CSV files a game: each turn, and each reading */
 #define PERF_DIR "/mnt/SDCARD/.userdata/arcs/perf"
+/* Fira Sans, which TortOS copies beside its own face on the card */
+#define PERF_FONT    "/mnt/SDCARD/TortOS/FiraSans-Regular.ttf"
+#define PERF_FONT_PX 15
 
 static pthread_t   g_perf_thread;
 static bool        g_perf_thread_on;
@@ -1955,6 +1962,8 @@ static void *perf_thread(void *arg)
 
 	memset(&st, 0, sizeof st);
 	perf_find(&st);
+	if (!perf_font_load(PERF_FONT, PERF_FONT_PX))
+		port_logf(DIATOM_LOG_INFO, "arcs: no %s; the overlay in its 5x7 font", PERF_FONT);
 	setpriority(PRIO_PROCESS, (id_t)syscall(SYS_gettid), 10);
 	while (!atomic_load(&g_perf_stop)) {
 		struct timespec ts = { 0, 250000000 };
@@ -2001,6 +2010,7 @@ static void *perf_thread(void *arg)
 				if (perf_canvas_size(&g_perf_panel, st.canvas.w, st.canvas.h)) {
 					memcpy(g_perf_panel.px, st.canvas.px, (size_t)st.canvas.w * st.canvas.h * 4);
 					g_perf_panel_level = level;
+					g_perf_panel_layout = perf_layout_of(level);
 					g_perf_panel_new = true;
 				}
 				pthread_mutex_unlock(&g_perf_mx);

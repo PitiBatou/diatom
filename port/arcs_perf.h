@@ -201,33 +201,127 @@ static void perf_fill(perf_canvas *c, int x, int y, int w, int h, uint32_t rgba)
 	}
 }
 
+/* A smooth face, when the port has loaded one (perf_font_load): each
+ * printable character's coverage, its advance, and the line's height; digits
+ * are drawn in cells as wide as the widest, so a changing number holds still.
+ * Without one, the 5x7 font at twice its size. */
+typedef struct { uint8_t *alpha; int w, h, adv, yoff; } perf_glyph;
+typedef struct { perf_glyph g[128]; int height, digit_adv; bool ok; } perf_face;
+
+static perf_face perf_ttf;
+
+static int perf_adv(unsigned char ch)
+{
+	if (!perf_ttf.ok) return PERF_ADV;
+	if (ch >= '0' && ch <= '9') return perf_ttf.digit_adv;
+	return ch < 128 ? perf_ttf.g[ch].adv : perf_ttf.g['?'].adv;
+}
+
+/* The height of a line of text, and the distance from one line to the next */
+static int perf_text_h(void) { return perf_ttf.ok ? perf_ttf.height : PERF_GLYPH_H * PERF_SCALE; }
+static int perf_line_h(void) { return perf_ttf.ok ? perf_ttf.height + 2 : PERF_LINE; }
+
+/* One pixel of color laid over the canvas at coverage cov (0 to 255) */
+static void perf_blend(perf_canvas *c, int x, int y, uint32_t rgba, unsigned cov)
+{
+	unsigned a = (rgba & 0xff) * cov / 255, k;
+	uint8_t *p;
+
+	if (!a || x < 0 || y < 0 || x >= c->w || y >= c->h) return;
+	p = c->px + ((size_t)y * (size_t)c->w + (size_t)x) * 4;
+	for (k = 0; k < 3; k++)
+		p[k] = (uint8_t)((((rgba >> (24 - 8 * k)) & 0xff) * a + p[k] * (255 - a)) / 255);
+	p[3] = (uint8_t)(a + p[3] * (255 - a) / 255);
+}
+
 /* Text at (x, y), its top-left; returns where the next character would go */
 static int perf_text(perf_canvas *c, int x, int y, const char *s, uint32_t rgba)
 {
 	perf_font_init();
-	for (; *s; s++, x += PERF_ADV) {
+	for (; *s; s++) {
 		unsigned char ch = (unsigned char)*s;
 		int r, b;
 
-		if (ch >= 128 || !perf_font_have[ch]) {
-			perf_fill(c, x, y, PERF_GLYPH_W * PERF_SCALE, PERF_GLYPH_H * PERF_SCALE, rgba);
+		if (perf_ttf.ok) {
+			const perf_glyph *g = &perf_ttf.g[ch < 128 && perf_ttf.g[ch].alpha ? ch : '?'];
+			int dx = ch >= '0' && ch <= '9' ? (perf_ttf.digit_adv - g->adv) / 2 : 0;
+
+			for (r = 0; r < g->h; r++)
+				for (b = 0; b < g->w; b++)
+					perf_blend(c, x + dx + b, y + g->yoff + r, rgba, g->alpha[r * g->w + b]);
+			x += perf_adv(ch);
 			continue;
 		}
-		for (r = 0; r < PERF_GLYPH_H; r++)
-			for (b = 0; b < PERF_GLYPH_W; b++)
-				if (perf_font[ch][r] & (1u << (PERF_GLYPH_W - 1 - b)))
-					perf_fill(c, x + b * PERF_SCALE, y + r * PERF_SCALE,
-					          PERF_SCALE, PERF_SCALE, rgba);
+		if (ch >= 128 || !perf_font_have[ch])
+			perf_fill(c, x, y, PERF_GLYPH_W * PERF_SCALE, PERF_GLYPH_H * PERF_SCALE, rgba);
+		else
+			for (r = 0; r < PERF_GLYPH_H; r++)
+				for (b = 0; b < PERF_GLYPH_W; b++)
+					if (perf_font[ch][r] & (1u << (PERF_GLYPH_W - 1 - b)))
+						perf_fill(c, x + b * PERF_SCALE, y + r * PERF_SCALE,
+						          PERF_SCALE, PERF_SCALE, rgba);
+		x += PERF_ADV;
 	}
 	return x;
 }
 
 static int perf_text_w(const char *s)
 {
-	int n = (int)strlen(s);
+	int w = 0;
 
-	return n ? n * PERF_ADV - PERF_SCALE : 0;
+	for (; *s; s++) w += perf_adv((unsigned char)*s);
+	return w;
 }
+
+#ifdef PERF_TTF
+#include <SDL_ttf.h>
+
+/* The face at pt pixels, from a TrueType file; false leaves the 5x7 font.
+ * '`' is drawn as the degree sign. A glyph that reaches above the face's
+ * ascent (Josefin Sans' pointed M) comes in a taller picture with its
+ * baseline lower by as much: it is drawn that much higher, on the line. */
+static bool perf_font_load(const char *path, int pt)
+{
+	const SDL_Color white = { 255, 255, 255, 255 };
+	TTF_Font *f;
+	int ch, d, asc;
+
+	if (!TTF_WasInit() && TTF_Init() != 0) return false;
+	if (!(f = TTF_OpenFont(path, pt))) return false;
+	TTF_SetFontHinting(f, TTF_HINTING_LIGHT);
+	perf_ttf.height = TTF_FontHeight(f);
+	asc = TTF_FontAscent(f);
+	for (ch = 32; ch < 127; ch++) {
+		Uint16 u = ch == PERF_DEGREE ? 0xB0 : (Uint16)ch;
+		int minx, maxx, miny, maxy, adv, x, y;
+		SDL_Surface *s, *a;
+		perf_glyph *g = &perf_ttf.g[ch];
+
+		if (TTF_GlyphMetrics(f, u, &minx, &maxx, &miny, &maxy, &adv) != 0) continue;
+		if (!(s = TTF_RenderGlyph_Blended(f, u, white))) continue;
+		a = SDL_ConvertSurfaceFormat(s, SDL_PIXELFORMAT_ARGB8888, 0);
+		SDL_FreeSurface(s);
+		if (!a) continue;
+		g->alpha = malloc((size_t)a->w * (size_t)a->h);
+		if (g->alpha) {
+			for (y = 0; y < a->h; y++)
+				for (x = 0; x < a->w; x++)
+					g->alpha[y * a->w + x] =
+						(uint8_t)(((const Uint32 *)((const uint8_t *)a->pixels + y * a->pitch))[x] >> 24);
+			g->w = a->w;
+			g->h = a->h;
+			g->adv = adv;
+			g->yoff = maxy > asc ? asc - maxy : 0;
+		}
+		SDL_FreeSurface(a);
+	}
+	TTF_CloseFont(f);
+	for (d = '0'; d <= '9'; d++)
+		if (perf_ttf.g[d].adv > perf_ttf.digit_adv) perf_ttf.digit_adv = perf_ttf.g[d].adv;
+	perf_ttf.ok = perf_ttf.g['?'].alpha && perf_ttf.digit_adv > 0;
+	return perf_ttf.ok;
+}
+#endif
 
 /* ---------- what is shown ----------------------------------------------------- */
 
@@ -253,35 +347,58 @@ typedef struct {
 /* The frame-time graph's place in a level's panel, and the panel's size */
 typedef struct { int w, h, gx, gy, gw, gh; } perf_layout;
 
-#define PERF_PAD    6
-#define PERF_FULL_COLS 21
+#define PERF_PAD 6
+#define PERF_REC 14   /* room on the first line for the recording mark */
+
+/* The full panel's labels, and its widest line of each kind: the panel is as
+ * wide as the longest at its widest values */
+static const char *const perf_labels[] = { "EMU", "CPU", "GPU", "RAM", "BAT", "SND", "VSYNC", "OSD" };
+static const char *const perf_widest[] = {
+	"00.0 DRAW 00.0ms", "100% 1800MHz 95`C", "100% 800MHz 95`C", "1000MB free",
+	"100% 12.5W 23h59", "100ms 9999 drop", "99 late", "0.00ms  REC",
+};
+
+/* Where the values start: past the widest label and a space */
+static int perf_value_x(void)
+{
+	int w = 0, i;
+
+	for (i = 0; i < (int)(sizeof perf_labels / sizeof perf_labels[0]); i++)
+		if (perf_text_w(perf_labels[i]) > w) w = perf_text_w(perf_labels[i]);
+	return PERF_PAD + w + perf_text_w(" ");
+}
 
 static perf_layout perf_layout_of(int level)
 {
 	perf_layout l = { 0, 0, 0, 0, 0, 0 };
+	int i, w;
 
+	perf_font_init();
 	switch (level) {
 	case PERF_FPS:
-		/* and room for the recording mark */
-		l.w = PERF_PAD * 2 + perf_text_w("000 FPS") + 14;
-		l.h = PERF_PAD * 2 + PERF_GLYPH_H * PERF_SCALE;
+		l.w = PERF_PAD * 2 + perf_text_w("000 FPS") + PERF_REC;
+		l.h = PERF_PAD * 2 + perf_text_h();
 		break;
 	case PERF_GRAPH:
-		l.w  = PERF_PAD * 2 + PERF_ADV * 16 - PERF_SCALE;
+		l.w  = PERF_PAD * 2 + perf_text_w("000 FPS  00.0ms") + PERF_REC;
 		l.gx = PERF_PAD;
-		l.gy = PERF_PAD + PERF_LINE;
+		l.gy = PERF_PAD + perf_line_h() + 2;
 		l.gw = l.w - PERF_PAD * 2;
 		l.gh = 36;
 		l.h  = l.gy + l.gh + PERF_PAD;
 		break;
 	case PERF_FULL:
-		l.w  = PERF_PAD * 2 + PERF_ADV * PERF_FULL_COLS - PERF_SCALE;
+		w = perf_text_w("000 FPS  00.0ms") + PERF_REC;
+		for (i = 0; i < (int)(sizeof perf_widest / sizeof perf_widest[0]); i++)
+			if (perf_value_x() - PERF_PAD + perf_text_w(perf_widest[i]) > w)
+				w = perf_value_x() - PERF_PAD + perf_text_w(perf_widest[i]);
+		l.w  = PERF_PAD * 2 + w;
 		l.gx = PERF_PAD;
-		l.gy = PERF_PAD + PERF_LINE;
+		l.gy = PERF_PAD + perf_line_h() + 2;
 		l.gw = l.w - PERF_PAD * 2;
 		l.gh = 44;
 		/* the graph, then eight lines and the CPU's four bars */
-		l.h  = l.gy + l.gh + 4 + PERF_LINE * 8 + 12 + PERF_PAD;
+		l.h  = l.gy + l.gh + 6 + perf_line_h() * 7 + 12 + perf_text_h() + PERF_PAD;
 		break;
 	default:
 		break;
@@ -311,19 +428,20 @@ static void perf_val(char *out, size_t n, int v, const char *unit)
 	else       snprintf(out, n, "%d%s", v, unit);
 }
 
-/* A label in its color and the rest in white after it */
-static void perf_line(perf_canvas *c, int y, const char *label, uint32_t color,
-                      const char *rest)
+/* A label in its color, and from the values' column the rest in white;
+ * returns where the rest ends */
+static int perf_line(perf_canvas *c, int y, const char *label, uint32_t color,
+                     const char *rest)
 {
-	int x = perf_text(c, PERF_PAD, y, label, color);
-
-	perf_text(c, x + PERF_ADV, y, rest, PERF_WHITE);
+	perf_text(c, PERF_PAD, y, label, color);
+	return perf_text(c, perf_value_x(), y, rest, PERF_WHITE);
 }
 
 /* The panel's text and backdrop; the graph's area is left to perf_graph */
 static void perf_render(perf_canvas *c, int level, const perf_sample *s)
 {
 	perf_layout l = perf_layout_of(level);
+	const int lh = perf_line_h(), th = perf_text_h();
 	char a[32], b[32], d[32], line[112];
 	int y, x, i;
 
@@ -333,7 +451,7 @@ static void perf_render(perf_canvas *c, int level, const perf_sample *s)
 	/* The first line, every level: FPS, then the frame time */
 	perf_fps_text(s, a, sizeof a);
 	x = perf_text(c, PERF_PAD, PERF_PAD, a, perf_fps_color(s));
-	if (s->recording) perf_fill(c, l.w - PERF_PAD - 8, PERF_PAD + 3, 8, 8, PERF_BAD);
+	if (s->recording) perf_fill(c, l.w - PERF_PAD - 8, PERF_PAD + (th - 8) / 2, 8, 8, PERF_BAD);
 	if (level == PERF_FPS) return;
 	if (s->mode == 1 && s->target_fps > 0 && s->fps > 0)
 		snprintf(b, sizeof b, "x%.1f", s->fps / s->target_fps);
@@ -343,27 +461,27 @@ static void perf_render(perf_canvas *c, int level, const perf_sample *s)
 		snprintf(b, sizeof b, "%.1fms", s->frame_ms);
 	else
 		snprintf(b, sizeof b, "--ms");
-	perf_text(c, x + PERF_ADV * 2, PERF_PAD, b, PERF_C_FRAME);
+	perf_text(c, x + perf_text_w("  "), PERF_PAD, b, PERF_C_FRAME);
 	if (level == PERF_GRAPH) return;
 
-	y = l.gy + l.gh + 4;
+	y = l.gy + l.gh + 6;
 	snprintf(line, sizeof line, "%.1f DRAW %.1fms",
 	         s->core_ms < 0 ? 0.0 : s->core_ms, s->draw_ms < 0 ? 0.0 : s->draw_ms);
 	perf_line(c, y, "EMU", PERF_C_FRAME, line);
 
-	y += PERF_LINE;
+	y += lh;
 	perf_val(a, sizeof a, s->cpu_pct, "%");
 	perf_val(b, sizeof b, s->cpu_mhz, "MHz");
 	perf_val(d, sizeof d, s->cpu_c, "`C");
-	x = perf_text(c, PERF_PAD, y, "CPU", PERF_C_CPU) + PERF_ADV;
-	x = perf_text(c, x, y, a, PERF_WHITE) + PERF_ADV;
+	perf_text(c, PERF_PAD, y, "CPU", PERF_C_CPU);
+	x = perf_text(c, perf_value_x(), y, a, PERF_WHITE) + perf_text_w(" ");
 	/* Yellow when cooling holds the clock under its top */
 	x = perf_text(c, x, y, b, s->cpu_max_mhz > 0 && s->cpu_top_mhz > 0 &&
-	                          s->cpu_max_mhz < s->cpu_top_mhz ? PERF_WARN : PERF_WHITE) + PERF_ADV;
+	                          s->cpu_max_mhz < s->cpu_top_mhz ? PERF_WARN : PERF_WHITE) + perf_text_w(" ");
 	perf_text(c, x, y, d, PERF_WHITE);
 
 	/* The four cores, a bar each */
-	y += PERF_LINE;
+	y += lh;
 	{
 		int bw = (l.w - PERF_PAD * 2 - 3 * 6) / 4;
 
@@ -371,8 +489,8 @@ static void perf_render(perf_canvas *c, int level, const perf_sample *s)
 			int bx = PERF_PAD + i * (bw + 6);
 			int v = s->cpu_core_pct[i] < 0 ? 0 : s->cpu_core_pct[i] > 100 ? 100 : s->cpu_core_pct[i];
 
-			perf_fill(c, bx, y, bw, 8, 0x3A3A44FFu);
-			perf_fill(c, bx, y, bw * v / 100, 8, PERF_C_CPU);
+			perf_fill(c, bx, y, bw, 6, 0x3A3A44FFu);
+			perf_fill(c, bx, y, bw * v / 100, 6, PERF_C_CPU);
 		}
 	}
 
@@ -383,11 +501,11 @@ static void perf_render(perf_canvas *c, int level, const perf_sample *s)
 	snprintf(line, sizeof line, "%s %s %s", a, b, d);
 	perf_line(c, y, "GPU", PERF_C_GPU, line);
 
-	y += PERF_LINE;
+	y += lh;
 	perf_val(a, sizeof a, s->mem_free_mb, "MB free");
 	perf_line(c, y, "RAM", PERF_C_MEM, a);
 
-	y += PERF_LINE;
+	y += lh;
 	perf_val(a, sizeof a, s->bat_pct, "%");
 	if (s->bat_mw >= 0) snprintf(b, sizeof b, "%.1fW", s->bat_mw / 1000.0);
 	else                snprintf(b, sizeof b, "--W");
@@ -397,20 +515,19 @@ static void perf_render(perf_canvas *c, int level, const perf_sample *s)
 	snprintf(line, sizeof line, "%s %s %s", a, b, d);
 	perf_line(c, y, "BAT", PERF_C_BAT, line);
 
-	y += PERF_LINE;
+	y += lh;
 	perf_val(a, sizeof a, s->snd_ms, "ms");
 	snprintf(line, sizeof line, "%s %d drop", a, s->snd_dropped < 0 ? 0 : s->snd_dropped);
 	perf_line(c, y, "SND", PERF_C_SND, line);
 
-	y += PERF_LINE;
+	y += lh;
 	snprintf(line, sizeof line, "%d late", s->late < 0 ? 0 : s->late);
 	perf_line(c, y, "VSYNC", PERF_DIM, line);
 
-	y += PERF_LINE;
+	y += lh;
 	snprintf(line, sizeof line, "%.2fms", s->osd_ms < 0 ? 0.0 : s->osd_ms);
-	x = perf_text(c, PERF_PAD, y, "OSD", PERF_DIM) + PERF_ADV;
-	x = perf_text(c, x, y, line, PERF_WHITE);
-	if (s->recording) perf_text(c, x + PERF_ADV * 2, y, "REC", PERF_BAD);
+	x = perf_line(c, y, "OSD", PERF_DIM, line);
+	if (s->recording) perf_text(c, x + perf_text_w("  "), y, "REC", PERF_BAD);
 }
 
 /* The frame-time graph: one column a frame, newest on the right, 0 to two

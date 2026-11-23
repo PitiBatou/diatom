@@ -107,6 +107,11 @@ ifneq ($(filter pixel2 arcs,$(PORT)),)
   CFLAGS  += $(shell $(PKG_CONFIG) --cflags $(PIXEL2_PKGS))
   LDFLAGS += $(shell $(PKG_CONFIG) --libs $(PIXEL2_PKGS)) -lm -ldl -lpthread
 endif
+# RikuGame: the ARC-S's performance overlay draws its text with SDL_ttf
+ifeq ($(PORT),arcs)
+  CFLAGS  += $(shell $(PKG_CONFIG) --cflags SDL2_ttf)
+  LDFLAGS += $(shell $(PKG_CONFIG) --libs SDL2_ttf)
+endif
 
 .PHONY: all clean check check-seam check-proto check-port \
         check-cheevos check-asan stub run-stub
@@ -227,11 +232,16 @@ check-hotkeys:
 # RikuGame: the ARC-S's performance overlay drawn from made-up readings, its
 # parsers on the device's own text (port/arcs_perf.h); pictures in $(BUILD)
 .PHONY: check-perf
+# The face (Fira Sans) is TortOS's copy, when it is beside this checkout and
+# SDL_ttf is here; the 5x7 font is drawn and checked either way.
+PERF_FACE := $(wildcard ../TortOS/res/fonts/FiraSans-Regular.ttf)
+PERF_TTF_FLAGS := $(if $(and $(PERF_FACE),$(shell pkg-config --exists SDL2_ttf && echo y)),\
+	-DPERF_TTF $(shell pkg-config --cflags --libs SDL2_ttf))
 check-perf:
 	@mkdir -p $(BUILD)
 	@$(CC) -std=gnu11 -Wall -Wextra -O2 -Iinclude -Isrc \
-	      -o $(BUILD)/perf-test test/perf_test.c
-	@./$(BUILD)/perf-test $(BUILD)
+	      -o $(BUILD)/perf-test test/perf_test.c $(PERF_TTF_FLAGS)
+	@./$(BUILD)/perf-test $(BUILD) $(PERF_FACE)
 
 # The checks that run without SDL, built with AddressSanitizer and
 # UndefinedBehaviorSanitizer into build/asan, so an overrun, a use after free

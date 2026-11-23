@@ -130,8 +130,10 @@ adding the core's and the drawing's time a frame, the CPU (all, each core,
 its clock, yellow when cooling holds it down, its temperature), the GPU
 (this process's busy share, its clock and temperature), free memory, the
 battery (draw in watts, time left), the sound queue and drops, missed
-refreshes and the overlay's own cost. Text is a 5x7 font of our own drawn
-twice its size. TortOS chooses the level and whether to record in
+refreshes and the overlay's own cost. Text is Fira Sans (which TortOS ships
+beside its own face) at 15 pixels through SDL_ttf, each glyph on the line's
+baseline and digits in cells as wide as the widest so a number holds still;
+without the file, a 5x7 font of our own at twice its size. TortOS chooses the level and whether to record in
 `/tmp/arcs-perf` (`PERF_FILE`); a recording writes each turn and each
 reading to a pair of CSV files a game in `.userdata/arcs/perf`. A sampling
 thread, at a lower priority, reads the device's files twice a second and
@@ -139,16 +141,17 @@ draws the panel; the presenting thread uploads it and draws the graph each
 frame. Panfrost's profiling is on only for Full or a recording. Captures
 leave the overlay out.
 
-- **Ours:** `port/arcs_perf.h` (the font, the panels, the graph, the
+- **Ours:** `port/arcs_perf.h` (the faces, the panels, the graph, the
   parsers); in `port/arcs.c`, the sampling thread, the recording,
   `perf_prepare` and `draw_perf`.
 - **Hooks:** `diatom_port_perf_turn` (`include/diatom_port.h`, its weak
   default in `src/main.c`), called each turn of the frame loop with its time
   in the core, the whole turn, frames, refreshes, the mode, the game's rate
   and the sound queue; `perf_core` in that loop.
-- **Checks:** `make check-perf` draws each level over a 640x480 stand-in (the
-  pictures in `build/<port>/perf-*.ppm`) and reads the device's `/proc/stat`
-  and Panfrost fdinfo.
+- **Checks:** `make check-perf` draws each level over a 640x480 stand-in in
+  both faces (Fira Sans when TortOS is beside this checkout and SDL_ttf is here;
+  the pictures in `build/<port>/perf-*.ppm`) and reads the device's
+  `/proc/stat` and Panfrost fdinfo.
 
 ## Rewind
 

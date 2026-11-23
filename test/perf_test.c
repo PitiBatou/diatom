@@ -50,7 +50,7 @@ int main(int argc, char **argv)
 	perf_canvas panel = { 0 }, graph = { 0 };
 	perf_point pts[400];
 	char path[512];
-	int i, level;
+	int i, level, face;
 
 	/* Every printable character has a glyph, each row five wide */
 	perf_font_init();
@@ -88,30 +88,62 @@ int main(int argc, char **argv)
 		if (i % 97 == 50) pts[i].frame_ms = 33.4f;
 	}
 
-	for (level = PERF_FPS; level <= PERF_FULL; level++) {
-		perf_layout l = perf_layout_of(level);
-		char what[64];
+	/* The 5x7 font, then TortOS's face when it is given */
+	for (face = 0; face < 2; face++) {
+		if (face == 1) {
+#ifdef PERF_TTF
+			if (argc < 3 || !perf_font_load(argv[2], 15)) break;
+			expect("digits in cells as wide as the widest",
+			       perf_text_w("1111") == perf_text_w("0000"));
+			/* Every capital's baseline on the line's: the bottom row with
+			 * ink is the same for E, M and U */
+			{
+				perf_canvas t = { 0 };
+				const char *caps = "EMU";
+				int k, base[3];
 
-		perf_render(&panel, level, &s);
-		expect("the panel is its layout's size", panel.w == l.w && panel.h == l.h);
-		snprintf(what, sizeof what, "level %d fits the screen's left half", level);
-		expect(what, l.w <= 320 && l.h <= 480 - 16);
-		if (l.gw) {
-			perf_canvas_size(&graph, l.gw, l.gh);
-			perf_graph(&graph, pts, 400, 1000.0 / 59.83);
+				for (k = 0; k < 3; k++) {
+					char one[2] = { caps[k], 0 };
+					int yy, xx;
+
+					perf_canvas_size(&t, 40, 40);
+					memset(t.px, 0, 40 * 40 * 4);
+					perf_text(&t, 4, 8, one, 0xFFFFFFFFu);
+					base[k] = -1;
+					for (yy = 0; yy < 40; yy++)
+						for (xx = 0; xx < 40; xx++)
+							if (t.px[(yy * 40 + xx) * 4 + 3] > 128) base[k] = yy;
+				}
+				expect("E, M and U stand on one baseline", base[0] == base[1] && base[1] == base[2]);
+				free(t.px);
+			}
+#else
+			break;
+#endif
 		}
-		snprintf(path, sizeof path, "%s/perf-%d.ppm", dir, level);
-		write_screen(path, &panel, l.gw ? &graph : NULL, &l);
-	}
+		for (level = PERF_FPS; level <= PERF_FULL; level++) {
+			perf_layout l = perf_layout_of(level);
+			char what[64];
 
-	/* The longest line of the full panel stays inside it */
-	{
-		perf_layout l = perf_layout_of(PERF_FULL);
+			perf_render(&panel, level, &s);
+			expect("the panel is its layout's size", panel.w == l.w && panel.h == l.h);
+			snprintf(what, sizeof what, "level %d fits the screen's left half", level);
+			expect(what, l.w <= 320 && l.h <= 480 - 16);
+			if (l.gw) {
+				perf_canvas_size(&graph, l.gw, l.gh);
+				perf_graph(&graph, pts, 400, 1000.0 / 59.83);
+			}
+			snprintf(path, sizeof path, "%s/perf-%s%d.ppm", dir, face ? "face-" : "", level);
+			write_screen(path, &panel, l.gw ? &graph : NULL, &l);
+		}
+		/* Every full line at its widest stays inside the panel */
+		{
+			perf_layout l = perf_layout_of(PERF_FULL);
 
-		expect("the CPU line at its widest fits (95 C is the SoC's reset)",
-		       PERF_PAD * 2 + perf_text_w("CPU 100% 1800MHz 95`C") <= l.w);
-		expect("the battery line at its widest fits",
-		       PERF_PAD * 2 + perf_text_w("BAT 100% 12.5W 23h59") <= l.w);
+			for (i = 0; i < (int)(sizeof perf_widest / sizeof perf_widest[0]); i++)
+				expect("a full line at its widest fits",
+				       perf_value_x() + perf_text_w(perf_widest[i]) <= l.w - PERF_PAD);
+		}
 	}
 
 	/* Fast forward says how fast; rewind says back */
