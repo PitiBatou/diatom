@@ -96,12 +96,34 @@ Integer in the TV's pixels, inside its 4:3 picture: GBA 4x at 720p and 6x at
 
 - **Hooks:** `diatom_port_display_mode` (`src/main.c`).
 
+## Hotkeys
+
+On player 1's controls (the device's own and the pad that is player 1;
+players 2 to 4 have none), Select is the modifier. Select+R1 held is fast
+forward and Select+L1 held is rewind: each starts at its first step and goes
+up a step after 1 s and 2.5 s held (fast forward 2x, 3x, 4x; rewind 1x, 2x,
+4x), and stops when either button is let go; the last of the two pressed
+runs. Select+R2 and Select+L2 send `HOTKEY key=save` and `key=load`, and
+MENU+Left and MENU+Right `key=slot_prev` and `key=slot_next`: the slots are
+the launcher's. A `SAVE` with `preview=` also writes the frame there. Select
+alone reaches the game held back: given as a 4-frame press when let go
+first, at once when another button goes down, and after 250 ms held. MENU+R1
+no longer steps the speed.
+
+- **Ours:** `src/rikugame_hotkeys.[ch]`.
+- **Hooks** in `src/main.c`: `rg_hotkeys_frame` in the frame loop where
+  MENU+R1 was, its `hide` with `chord_hold`, the speeds and events applied
+  beside MENU's handling, `rg_hotkeys_reset` at the start and each resume
+  (where fast forward and rewind end), `rg_hotkeys_rewind_ended` at the oldest
+  state, the preview on `SAVE`. `diatom_env_give` (`src/env.c`,
+  `src/diatom.h`): buttons the core sees though up.
+- **Checks:** `make check-hotkeys` plays the chords frame by frame.
+
 ## Rewind
 
-MENU+L1 steps rewind 1x, 2x, 3x, 4x and off, as MENU+R1 steps fast forward.
-While it is on, the game runs backwards, muted. Turning one on turns the
-other off. At the oldest state rewind turns itself off and the game plays on.
-It is off at each game's start.
+Held on Select+L1 (Hotkeys). While it runs, the game runs backwards, muted.
+At the oldest state rewind stops and the game plays on, until L1 is pressed
+again.
 
 Every frame the core's state goes into a 32 MB ring, stored as the change
 from the last one (the two XORed, runs of zeros coded). Each rewound frame
@@ -113,9 +135,8 @@ every change, as `SPEED x=N` does.
 
 - **Ours:** `src/rewind.[ch]`.
 - **Hooks** in `src/main.c`: the start after the warmup, a capture after each
-  core frame, the rewind step in the frame loop, MENU+L1 beside MENU+R1 (L1
-  hidden from the core under MENU), `rewind_emit`, the summary line at the
-  game's end.
+  core frame, the rewind step in the frame loop, `rewind_emit`, the summary
+  line at the game's end.
 - **Checks:** `make check-rewind` round-trips the codec.
 
 ## Fast forward

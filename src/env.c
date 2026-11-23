@@ -32,6 +32,14 @@ void diatom_env_suppress(uint32_t mask)
 	g_suppress = mask;
 }
 
+/* RikuGame: buttons the game sees though up (src/rikugame_hotkeys.h) */
+static uint32_t g_give;
+
+void diatom_env_give(uint32_t mask)
+{
+	g_give = mask;
+}
+
 /* RikuGame */
 static unsigned g_rotation;
 
@@ -686,7 +694,7 @@ static int16_t cb_input_state(unsigned port, unsigned device,
 	}
 	if (port != 0 || device != RETRO_DEVICE_JOYPAD) return 0;
 
-	state = diatom_port_input_state() & ~g_suppress;
+	state = (diatom_port_input_state() & ~g_suppress) | g_give;   /* RikuGame: g_give */
 	/* RikuGame: external player-1 bits bypass the built-in button map. */
 	ext = diatom_port_input_state_ext() & ~g_suppress;
 	if (ext) {

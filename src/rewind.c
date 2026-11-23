@@ -279,6 +279,11 @@ int diatom_rewind_speed_step(void)
 	return g_speed_rw;
 }
 
+void diatom_rewind_set_speed(int speed)
+{
+	g_speed_rw = speed < 0 ? 0 : speed > 4 ? 4 : speed;
+}
+
 void diatom_rewind_off(void) { g_speed_rw = 0; }
 
 void diatom_rewind_released(void)

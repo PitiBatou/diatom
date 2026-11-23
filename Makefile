@@ -28,7 +28,7 @@ LDFLAGS += -lz
 # a leftover x86 main.o in a device link fails late and confusingly.
 BUILD := build/$(PORT)
 # RikuGame
-SRC   := src/main.c src/cheevos.c src/core.c src/env.c src/scale.c src/audio.c src/save.c src/proto.c src/options.c src/zip.c src/levels.c src/rewind.c src/rikugame_ports.c src/rikugame_ntsc.c port/$(PORT).c
+SRC   := src/main.c src/cheevos.c src/core.c src/env.c src/scale.c src/audio.c src/save.c src/proto.c src/options.c src/zip.c src/levels.c src/rewind.c src/rikugame_ports.c src/rikugame_ntsc.c src/rikugame_hotkeys.c port/$(PORT).c
 OBJ   := $(SRC:%.c=$(BUILD)/%.o)
 BIN   := $(BUILD)/diatom
 CONFORM := $(BUILD)/diatom-conform
@@ -142,7 +142,7 @@ $(BUILD)/%.o: %.c
 # backend exists. Cheap to check, so check it.
 # Mechanical checks, each guarding a rule that decays the moment nothing fails
 # when it is broken: check-seam has held since day one for exactly that reason.
-check: check-seam check-cheevos check-proto check-port check-stateplane check-rewind check-options check-protosend check-padrules check-shared
+check: check-seam check-cheevos check-proto check-port check-stateplane check-rewind check-hotkeys check-options check-protosend check-padrules check-shared
 
 # RikuGame: every check, none skipped. `check` stays instant and offline,
 # running the integration tests against a desktop build only if one is
@@ -215,6 +215,14 @@ check-rewind:
 	@$(CC) -std=gnu11 -Wall -Wextra -O2 -Iinclude -Isrc -Ivendor/rcheevos/include \
 	      -o $(BUILD)/rewind-test test/rewind_test.c src/rewind.c
 	@./$(BUILD)/rewind-test
+
+# RikuGame: Select's hotkeys, frame by frame (src/rikugame_hotkeys.h)
+.PHONY: check-hotkeys
+check-hotkeys:
+	@mkdir -p $(BUILD)
+	@$(CC) -std=gnu11 -Wall -Wextra -O2 -Iinclude -Isrc \
+	      -o $(BUILD)/hotkeys-test test/hotkeys_test.c src/rikugame_hotkeys.c
+	@./$(BUILD)/hotkeys-test
 
 # The checks that run without SDL, built with AddressSanitizer and
 # UndefinedBehaviorSanitizer into build/asan, so an overrun, a use after free

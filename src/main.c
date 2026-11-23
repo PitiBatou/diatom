@@ -26,6 +26,7 @@
 #include "rikugame_ports.h"   /* RikuGame: multitaps */
 #include "rikugame_ntsc.h"    /* RikuGame: the NTSC look */
 #include "rewind.h"   /* RikuGame: rewind */
+#include "rikugame_hotkeys.h"   /* RikuGame: Select's hotkeys */
 
 /* --- the frame the core last handed us ----------------------------------- */
 static void       *g_frame;
@@ -661,8 +662,8 @@ static void idle_note_input(bool any)
 	}
 }
 
-/* Fast forward. The step the player chose with MENU+R1, 1 to 4, reset at
- * every RUN and kept across the menu. A state on the state plane that only
+/* Fast forward. The step, 1 to 4: RikuGame: while Select+R1 is held, from
+ * its ramp (src/rikugame_hotkeys.h), 1 at every RUN and resume. A state on the state plane that only
  * Diatom writes: `SPEED x=N`, as the reply to `SPEED` and unsolicited on every
  * change, so the launcher can say so on screen. */
 #define SPEED_MAX 4
@@ -1244,8 +1245,9 @@ static int run_session_inner(const diatom_session *sn)
 	double   frame_us, next_us;
 	uint64_t t_start, paused_us = 0;   /* menu time, excluded from the rate */
 	uint32_t buttons = 0, prev_buttons = 0, held_at_entry = 0;
-	uint32_t chord_hold = 0;    /* R1, while it belongs to MENU+R1 */
+	uint32_t chord_hold = 0;    /* RikuGame: none now; hk.hide (Select's) */
 	bool     menu_armed = false, menu_chorded = false;
+	rg_hotkeys hk;              /* RikuGame: Select's hotkeys, this frame */
 	bool     rw_was = false;    /* RikuGame: rewinding on the last turn */
 	long     fast_frames = 0, fast_turns = 0, fast_unshown = 0;
 	/* What a core frame costs, run to be shown and run to be skipped, kept
@@ -1504,6 +1506,8 @@ static int run_session_inner(const diatom_session *sn)
 	prev_buttons  = diatom_port_input_state();
 	held_at_entry = prev_buttons;
 	diatom_env_suppress(held_at_entry);
+	rg_hotkeys_reset(prev_buttons);   /* RikuGame */
+	diatom_env_give(0);               /* RikuGame */
 
 	/* From here the core's DEBUG/INFO goes nowhere. Load-time chatter was worth
 	 * keeping - it is where a core states its version - but per-frame chatter is
@@ -1586,6 +1590,7 @@ static int run_session_inner(const diatom_session *sn)
 			/* At the oldest it turns itself off, and the game plays on */
 			if (!diatom_rewind_step()) {
 				diatom_rewind_off();
+				rg_hotkeys_rewind_ended();   /* RikuGame: until L1 again */
 				rewind_emit();
 			}
 			diatom_env_frame_shown(true);
@@ -1743,11 +1748,16 @@ static int run_session_inner(const diatom_session *sn)
 			/* Also honored while running, not only from the menu. Slot CHOICE
 			 * belongs in the launcher's menu, but nothing about that requires
 			 * the game to be paused to write a state. */
-			case DIATOM_MSG_SAVE:
-				diatom_proto_send(diatom_state_save(g_core, m.path)
+			case DIATOM_MSG_SAVE: {
+				/* RikuGame: a quick save's picture, beside its state */
+				const bool saved = diatom_state_save(g_core, m.path);
+
+				if (saved && m.preview[0]) write_preview(m.preview);
+				diatom_proto_send(saved
 				                  ? "SAVED\tpath=%s"
 				                  : "ERROR\tcode=save_failed\tmsg=%s", m.path);
 				break;
+			}
 			case DIATOM_MSG_LOAD:
 				diatom_proto_send(diatom_state_load(g_core, m.path)
 				                  ? "LOADED\tpath=%s"
@@ -1783,21 +1793,18 @@ static int run_session_inner(const diatom_session *sn)
 		 * physically down stays latched. */
 		held_at_entry &= buttons;
 
-		/* R1 belongs to MENU+R1 from the moment MENU is down - not from when
-		 * R1 is, so the frame R1 goes down cannot leak into the game - and
-		 * stays hidden after MENU is let go, until R1 is too. */
-		if (buttons & DIATOM_BIT(DIATOM_BTN_MENU))
-			chord_hold = DIATOM_BIT(DIATOM_BTN_R1) |
-			             /* RikuGame: MENU+L1, rewind's speed */
-			             (diatom_rewind_on() ? DIATOM_BIT(DIATOM_BTN_L1) : 0u);
-		else                                       chord_hold &= buttons;
+		/* RikuGame: fast forward and rewind are Select's
+		 * (src/rikugame_hotkeys.h), so MENU holds R1 back no more */
+		chord_hold = 0;
+		rg_hotkeys_frame(buttons, diatom_port_now_us(), &hk);
 
 		/* The single writer. Every reason to hide a button from the core is
 		 * composed here, so no reason can clear another. */
-		diatom_env_suppress(held_at_entry | chord_hold);
+		diatom_env_suppress(held_at_entry | chord_hold | hk.hide);   /* RikuGame: hk */
+		diatom_env_give(hk.give);   /* RikuGame */
 
-		/* MENU+R1 steps the speed. MENU is a modifier, so it is armed by its
-		 * press and acts on its RELEASE. */
+		/* MENU is a modifier, so it is armed by its press and acts on its
+		 * RELEASE. RikuGame: MENU+R1 no longer steps the speed. */
 		{
 			uint32_t pressed = buttons & ~prev_buttons;
 
@@ -1812,18 +1819,15 @@ static int run_session_inner(const diatom_session *sn)
 			if (levels_moved() && (buttons & DIATOM_BIT(DIATOM_BTN_MENU)))
 				menu_chorded = true;
 
-			if ((buttons & DIATOM_BIT(DIATOM_BTN_MENU)) &&
-			    (pressed & DIATOM_BIT(DIATOM_BTN_R1))) {
+			/* RikuGame: Select's hotkeys (src/rikugame_hotkeys.h): fast
+			 * forward and rewind run while held, their steps from the
+			 * ramp; saves, loads and the slot are the launcher's. */
+			if (hk.menu_chord) menu_chorded = true;
+			if (hk.ff != g_speed) {
 				step_report(g_speed, step_frames, step_periods,
 				            diatom_port_now_us() - step_t0,
 				            diatom_audio_dropped() - step_drop0);
-				g_speed = g_speed % SPEED_MAX + 1;
-				menu_chorded = true;
-				/* RikuGame: fast forward on turns rewind off */
-				if (g_speed > 1 && diatom_rewind_speed()) {
-					diatom_rewind_off();
-					rewind_emit();
-				}
+				g_speed = hk.ff;
 				printf("diatom: speed %dx\n", g_speed);
 				fflush(stdout);
 				speed_emit();
@@ -1831,25 +1835,16 @@ static int run_session_inner(const diatom_session *sn)
 				step_t0 = diatom_port_now_us();
 				step_drop0 = diatom_audio_dropped();
 			}
-			/* RikuGame: MENU+L1 cycles rewind 1x-4x/off; enabling
-			 * it disables fast forward. */
-			if (diatom_rewind_on() && (buttons & DIATOM_BIT(DIATOM_BTN_MENU)) &&
-			    (pressed & DIATOM_BIT(DIATOM_BTN_L1))) {
-				menu_chorded = true;
-				printf("diatom: rewind %dx\n", diatom_rewind_speed_step());
+			/* RikuGame: rewind, where this game has it */
+			if (!diatom_rewind_on()) hk.rw = 0;
+			if (hk.rw != diatom_rewind_speed()) {
+				diatom_rewind_set_speed(hk.rw);
+				printf("diatom: rewind %dx\n", hk.rw);
 				fflush(stdout);
-				if (diatom_rewind_speed() && g_speed > 1) {
-					step_report(g_speed, step_frames, step_periods,
-					            diatom_port_now_us() - step_t0,
-					            diatom_audio_dropped() - step_drop0);
-					g_speed = 1;
-					speed_emit();
-					step_frames = step_periods = 0;
-					step_t0 = diatom_port_now_us();
-					step_drop0 = diatom_audio_dropped();
-				}
 				rewind_emit();
 			}
+			if (hk.event && diatom_proto_connected())
+				diatom_proto_send("HOTKEY\tkey=%s", rg_hotkeys_name(hk.event));
 		}
 
 		/* MENU is Diatom's own key and the ports no longer act on it, because
@@ -1908,8 +1903,12 @@ static int run_session_inner(const diatom_session *sn)
 
 					/* Resuming fast is the one moment the speed could surprise,
 					 * so it is said again. At 1x there is nothing to say. */
-					if (g_speed > 1) speed_emit();
-					if (diatom_rewind_speed()) rewind_emit();   /* RikuGame */
+					/* RikuGame: held, so nothing runs fast or back after
+					 * the menu; said, so the launcher's notice goes */
+					rg_hotkeys_reset(prev_buttons);
+					diatom_env_give(0);
+					if (g_speed > 1) { g_speed = 1; speed_emit(); }
+					if (diatom_rewind_speed()) { diatom_rewind_off(); rewind_emit(); }
 
 					/* prev_buttons covers everything edge-triggered, which is
 					 * every consumer except the one that matters: the core reads

@@ -110,6 +110,7 @@ bool diatom_env_new_geometry(int *w, int *h, double *aspect);   /* consumes the 
  * for keys that are normally the core's but are currently part of a host
  * chord. */
 void diatom_env_suppress(uint32_t mask);
+void diatom_env_give(uint32_t mask);   /* RikuGame: src/rikugame_hotkeys.h */
 
 /* Silence a core's DEBUG/INFO chatter once a game is running, and log each of
  * its warnings only the first time. See core_log in env.c for the measurements

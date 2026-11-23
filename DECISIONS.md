@@ -49,6 +49,17 @@ each choice. RIKUGAME.md maps where we differ from upstream; RECORDS.md
   port 2 as well, as a Saturn with two pads would (2026-11-19). Saturn only for
   now; the other systems are meant to follow, each after a multiplayer test.
 
+## Hotkeys
+
+- **Select, not MENU, for fast forward, rewind, quick save and load; none
+  for players 2 to 4** (Bap, 2026-11-23). Held, with a ramp (1 s and 2.5 s),
+  not stepped by presses: stepping went through every speed to reach off, so
+  rewind couldn't stop where it was wanted.
+- **Select held back from the game until it is a press of its own:** passed
+  at once, every hotkey would show the game a Select press first (Super
+  Metroid's Select changes the weapon). 250 ms, or any other button, makes it
+  the game's, so a held Select and Select+Start still work.
+
 ## NTSC look (32X, PC Engine)
 
 - **Tables are built while the game is paused.** snes_ntsc's take about 50

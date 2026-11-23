@@ -1,6 +1,7 @@
 /* Rewind stores XOR/RLE state deltas and the latest full state in
- * RAM. MENU+L1 cycles 1x-4x and off; rewind and fast forward are exclusive.
- * It emits REWIND x=N and stops at the oldest state. Defaults:
+ * RAM. Held on Select+L1, faster the longer it is held
+ * (src/rikugame_hotkeys.h); rewind and fast forward are exclusive. It emits
+ * REWIND x=N and stops at the oldest state. Defaults:
  * DIATOM_REWIND_EVERY=1 frame, DIATOM_REWIND_MB=32,
  * DIATOM_REWIND_MAX_KB=2048; DIATOM_REWIND=0 disables it. See RIKUGAME.md for
  * host hooks and benchmarks. */
@@ -31,6 +32,7 @@ bool diatom_rewind_step(void);
  * start, as fast forward's is reset. Step: 1, 2, 3, 4, off. */
 int  diatom_rewind_speed(void);
 int  diatom_rewind_speed_step(void);
+void diatom_rewind_set_speed(int speed);   /* 0 to 4 */
 void diatom_rewind_off(void);
 
 /* The button let go, after one or more steps. */
