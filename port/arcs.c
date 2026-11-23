@@ -148,6 +148,10 @@ static bool     g_lowbat, g_lowbat_blink;   /* the low-battery disc; under g_mx 
 static atomic_bool      g_disc_lit;
 static _Atomic uint64_t g_disc_out_us;
 static _Atomic unsigned g_disc_reads;    /* times it lit, this game */
+static _Atomic int      g_disc_side;     /* a Famicom Disk System's disk and side */
+static _Atomic uint64_t g_disc_side_us;  /* when it last changed */
+#define DISC_BLINK_US 125000   /* the card's flicker, on and off each this long */
+#define DISC_SIDE_US  1500000  /* a new side shown this long, steady */
 static int              g_disc_kind;   /* presenting thread */
 
 /* The performance overlay (port/arcs_perf.h): its level from PERF_FILE, the
@@ -814,6 +818,15 @@ void diatom_port_disc_led(bool on)
 	atomic_store(&g_disc_lit, on);
 }
 
+/* The disk in a Famicom Disk System's drive, from diatom */
+void diatom_port_disc_side(int side)
+{
+	if (side != atomic_load(&g_disc_side)) {
+		atomic_store(&g_disc_side, side);
+		atomic_store(&g_disc_side_us, diatom_port_now_us());
+	}
+}
+
 /* DISC_FILE, twice a second: the mark this game's shelf has, 0 for none */
 static void disc_refresh(void)
 {
@@ -832,15 +845,20 @@ static void disc_refresh(void)
 	if (g_disc_kind != DISC_CD && g_disc_kind != DISC_FLOPPY) g_disc_kind = DISC_NONE;
 }
 
-/* The mark to draw now: while the light is on and a moment after, steady
- * (the disc's turning says it is busy) */
+/* The mark to draw now: while the light is on and a moment after; the disc
+ * steady (its turning says it is busy), the card flickering. The card shows
+ * steady for a moment too when its side changes. */
 static int disc_shown(uint64_t now)
 {
+	bool busy;
+
 	disc_refresh();
 	if (g_disc_kind == DISC_NONE) return DISC_NONE;
-	if (!atomic_load(&g_disc_lit) && now - atomic_load(&g_disc_out_us) > DISC_HOLD_US)
-		return DISC_NONE;
-	return g_disc_kind;
+	busy = atomic_load(&g_disc_lit) || now - atomic_load(&g_disc_out_us) <= DISC_HOLD_US;
+	if (g_disc_kind == DISC_CD) return busy ? DISC_CD : DISC_NONE;
+	if (busy) return (now / DISC_BLINK_US) % 2 == 0 ? DISC_FLOPPY : DISC_NONE;
+	return atomic_load(&g_disc_side) > 0 && now - atomic_load(&g_disc_side_us) < DISC_SIDE_US
+	       ? DISC_FLOPPY : DISC_NONE;
 }
 
 /* In the bottom-right corner, as far in as the battery dot is at the top:
@@ -855,7 +873,7 @@ static void draw_disc(int kind, bool turned)
 	const int in = (int)(34 * k + 0.5f);
 	const GLint filter = turned ? GL_NEAREST : GL_LINEAR;
 
-	disc_draw(g_disc_px, kind, disc_angle(diatom_port_now_us()));
+	disc_draw(g_disc_px, kind, disc_angle(diatom_port_now_us()), atomic_load(&g_disc_side));
 	if (!g_disc_tex) {
 		glGenTextures(1, &g_disc_tex);
 		glBindTexture(GL_TEXTURE_2D, g_disc_tex);

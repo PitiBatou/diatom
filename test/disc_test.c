@@ -6,7 +6,7 @@
 
 #include "../port/arcs_disc.h"
 
-#define W 760
+#define W 1290
 #define H 190
 #define ZOOM 5
 
@@ -47,7 +47,7 @@ int main(int argc, char **argv)
 			memset(img[y][x], y < H / 2 ? 225 : 32, 3);
 
 	for (i = 0; i < 6; i++) {
-		disc_draw(px, DISC_CD, disc_angle((uint64_t)i * DISC_TURN_US / 12));
+		disc_draw(px, DISC_CD, disc_angle((uint64_t)i * DISC_TURN_US / 12), 0);
 		if (i == 0) memcpy(first, px, sizeof px);
 		put(8 + i * (DISC_SIZE * ZOOM + 4), 8, ZOOM, px);
 		put(8 + i * 30, H - 60, 1, px);
@@ -58,17 +58,29 @@ int main(int argc, char **argv)
 	       px[((DISC_SIZE / 2) * DISC_SIZE + DISC_SIZE / 2) * 4 + 3] < 40);
 	expect("the face is solid",
 	       px[((DISC_SIZE / 2) * DISC_SIZE + DISC_SIZE / 2 + 7) * 4 + 3] == 255);
-	disc_draw(px, DISC_CD, disc_angle(DISC_TURN_US / 4));
+	disc_draw(px, DISC_CD, disc_angle(DISC_TURN_US / 4), 0);
 	expect("the light moves as it turns", memcmp(px, first, sizeof px) != 0);
-	disc_draw(px, DISC_CD, disc_angle(DISC_TURN_US));
+	disc_draw(px, DISC_CD, disc_angle(DISC_TURN_US), 0);
 	expect("and a whole turn comes back", memcmp(px, first, sizeof px) == 0);
 
-	disc_draw(px, DISC_FLOPPY, 0);
-	put(200, H - 60, 1, px);
-	put(200, H - 30, 1, px);
-	put(240, H - 125 + 8, 0 + 1, px);
-	expect("the card's cut corner is clear", px[(1 * DISC_SIZE + DISC_SIZE - 3) * 4 + 3] == 0);
-	expect("the card is solid", px[((DISC_SIZE / 2) * DISC_SIZE + DISC_SIZE / 2 - 4) * 4 + 3] == 255);
+	/* The card with no disk, side A, side B and disk 2's side A */
+	for (i = 0; i < 4; i++) {
+		disc_draw(px, DISC_FLOPPY, 0, i);
+		put(8 + (6 + i) * (DISC_SIZE * ZOOM + 4), 8, ZOOM, px);
+		put(200 + i * 30, H - 60, 1, px);
+		put(200 + i * 30, H - 30, 1, px);
+		if (i == 0) {
+			expect("the card's cut corner is clear", px[(1 * DISC_SIZE + DISC_SIZE - 3) * 4 + 3] == 0);
+			expect("the card is solid", px[((DISC_SIZE / 2 + 1) * DISC_SIZE + 6) * 4 + 3] == 255);
+		}
+	}
+	{
+		static uint8_t a[DISC_SIZE * DISC_SIZE * 4];
+
+		disc_draw(a, DISC_FLOPPY, 0, 2);
+		disc_draw(px, DISC_FLOPPY, 0, 1);
+		expect("side A and side B differ on the label", memcmp(a, px, sizeof a) != 0);
+	}
 
 	snprintf(path, sizeof path, "%s/disc.ppm", dir);
 	if ((f = fopen(path, "wb"))) {

@@ -155,23 +155,30 @@ leave the overlay out.
 
 ## The disc mark
 
-A core's lights come through libretro's LED interface; LED 1, the drive's
-(as Beetle PSX and Genesis Plus GX Wide number it), goes to the port. The
-ARC-S port shows a small disc, or on the Famicom Disk System its yellow
-card, in the bottom-right corner while it is lit and 0.4 s after; the disc
-turns, two bands of light sweeping round it once in 1.4 s, drawn smooth
-each frame into a small texture. It shows when TortOS asks for it in `/tmp/arcs-disc` (`DISC_FILE`). Captures
-leave it out. The game's summary says how many times it lit.
+A core's lights come through libretro's LED interface. LED 1, the drive's
+(as Beetle PSX and Genesis Plus GX Wide number it), goes to the port, and so
+does LED 2, which our Nestopia patch makes the Famicom Disk System's disk
+and side (0 none, then 1A, 1B, 2A...). The ARC-S port shows a small disc,
+or on the Famicom Disk System its yellow card, in the bottom-right corner
+while the drive's light is on and 0.4 s after. The disc turns, two bands of
+light sweeping round it once in 1.4 s; the card flickers, carries the side
+on its label (A or B, the disk's number before it from the second disk on),
+and shows steady for 1.5 s when the side changes. Both are drawn smooth
+each frame into a small texture. The mark shows when TortOS asks for it in
+`/tmp/arcs-disc` (`DISC_FILE`); captures leave it out. The game's summary
+says how many times the drive lit.
 
 - **Ours:** `src/rikugame_disc.[ch]` (the interface, the weak
-  `diatom_port_disc_led`); `port/arcs_disc.h` (the marks' shapes); in
-  `port/arcs.c`, `disc_refresh`, `disc_shown` and `draw_disc`.
+  `diatom_port_disc_led` and `diatom_port_disc_side`); `port/arcs_disc.h`
+  (the marks' pictures); in `port/arcs.c`, `disc_refresh`, `disc_shown` and
+  `draw_disc`.
 - **Hooks:** `RETRO_ENVIRONMENT_GET_LED_INTERFACE` in `src/env.c`;
-  `diatom_port_disc_led` in `include/diatom_port.h`; `rg_disc_reset` at a
-  game's end in `src/main.c`.
+  `diatom_port_disc_led` and `diatom_port_disc_side` in
+  `include/diatom_port.h`; `rg_disc_reset` at a game's end in `src/main.c`.
 - **Checks:** `make check-disc` checks the pictures (clear corners and hole,
-  a solid face, the light moving and a whole turn coming back) and draws a
-  turn of them (`build/<port>/disc.ppm`).
+  a solid face, the light moving and a whole turn coming back, the card's
+  sides differing) and draws a turn of the disc and the card's four labels
+  (`build/<port>/disc.ppm`).
 
 ## Rewind
 
