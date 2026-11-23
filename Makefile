@@ -142,7 +142,7 @@ $(BUILD)/%.o: %.c
 # backend exists. Cheap to check, so check it.
 # Mechanical checks, each guarding a rule that decays the moment nothing fails
 # when it is broken: check-seam has held since day one for exactly that reason.
-check: check-seam check-cheevos check-proto check-port check-stateplane check-rewind check-hotkeys check-options check-protosend check-padrules check-shared
+check: check-seam check-cheevos check-proto check-port check-stateplane check-rewind check-hotkeys check-perf check-options check-protosend check-padrules check-shared
 
 # RikuGame: every check, none skipped. `check` stays instant and offline,
 # running the integration tests against a desktop build only if one is
@@ -223,6 +223,15 @@ check-hotkeys:
 	@$(CC) -std=gnu11 -Wall -Wextra -O2 -Iinclude -Isrc \
 	      -o $(BUILD)/hotkeys-test test/hotkeys_test.c src/rikugame_hotkeys.c
 	@./$(BUILD)/hotkeys-test
+
+# RikuGame: the ARC-S's performance overlay drawn from made-up readings, its
+# parsers on the device's own text (port/arcs_perf.h); pictures in $(BUILD)
+.PHONY: check-perf
+check-perf:
+	@mkdir -p $(BUILD)
+	@$(CC) -std=gnu11 -Wall -Wextra -O2 -Iinclude -Isrc \
+	      -o $(BUILD)/perf-test test/perf_test.c
+	@./$(BUILD)/perf-test $(BUILD)
 
 # The checks that run without SDL, built with AddressSanitizer and
 # UndefinedBehaviorSanitizer into build/asan, so an overrun, a use after free

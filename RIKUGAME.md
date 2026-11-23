@@ -104,8 +104,9 @@ forward and Select+L1 held is rewind: each starts at its first step and goes
 up a step after 1 s and 2.5 s held (fast forward 2x, 3x, 4x; rewind 1x, 2x,
 4x), and stops when either button is let go; the last of the two pressed
 runs. Select+R2 and Select+L2 send `HOTKEY key=save` and `key=load`, and
-MENU+Left and MENU+Right `key=slot_prev` and `key=slot_next`: the slots are
-the launcher's. A `SAVE` with `preview=` also writes the frame there. Select
+MENU+Left and MENU+Right `key=slot_prev` and `key=slot_next`, MENU+Up and
+MENU+Down `key=perf_more` and `key=perf_less` (the performance overlay's
+level): the slots and the level are the launcher's. A `SAVE` with `preview=` also writes the frame there. Select
 alone reaches the game held back: given as a 4-frame press when let go
 first, at once when another button goes down, and after 250 ms held. MENU+R1
 no longer steps the speed.
@@ -118,6 +119,36 @@ no longer steps the speed.
   state, the preview on `SAVE`. `diatom_env_give` (`src/env.c`,
   `src/diatom.h`): buttons the core sees though up.
 - **Checks:** `make check-hotkeys` plays the chords frame by frame.
+
+## The performance overlay
+
+The ARC-S port draws a performance overlay in four levels, as the Steam
+Deck's: Off; FPS in the top-left corner; FPS, the frame time and a graph of
+the last frames' times (the core's share in green, a frame that missed its
+refresh in red, a line at one frame); and Full, a panel down the left side
+adding the core's and the drawing's time a frame, the CPU (all, each core,
+its clock, yellow when cooling holds it down, its temperature), the GPU
+(this process's busy share, its clock and temperature), free memory, the
+battery (draw in watts, time left), the sound queue and drops, missed
+refreshes and the overlay's own cost. Text is a 5x7 font of our own drawn
+twice its size. TortOS chooses the level and whether to record in
+`/tmp/arcs-perf` (`PERF_FILE`); a recording writes each turn and each
+reading to a pair of CSV files a game in `.userdata/arcs/perf`. A sampling
+thread, at a lower priority, reads the device's files twice a second and
+draws the panel; the presenting thread uploads it and draws the graph each
+frame. Panfrost's profiling is on only for Full or a recording. Captures
+leave the overlay out.
+
+- **Ours:** `port/arcs_perf.h` (the font, the panels, the graph, the
+  parsers); in `port/arcs.c`, the sampling thread, the recording,
+  `perf_prepare` and `draw_perf`.
+- **Hooks:** `diatom_port_perf_turn` (`include/diatom_port.h`, its weak
+  default in `src/main.c`), called each turn of the frame loop with its time
+  in the core, the whole turn, frames, refreshes, the mode, the game's rate
+  and the sound queue; `perf_core` in that loop.
+- **Checks:** `make check-perf` draws each level over a 640x480 stand-in (the
+  pictures in `build/<port>/perf-*.ppm`) and reads the device's `/proc/stat`
+  and Panfrost fdinfo.
 
 ## Rewind
 

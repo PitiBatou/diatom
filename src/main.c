@@ -528,6 +528,9 @@ __attribute__((weak)) void diatom_port_session_summary(void) {}
 
 __attribute__((weak)) void diatom_port_pause_capture(void) {}
 
+/* RikuGame: a turn of the frame loop, for a performance overlay */
+__attribute__((weak)) void diatom_port_perf_turn(const diatom_perf_turn *t) { (void)t; }
+
 __attribute__((weak)) void diatom_port_core_named(const char *name, const char *version)
 {
 	(void)name;
@@ -1562,6 +1565,7 @@ static int run_session_inner(const diatom_session *sn)
 		                                          (double)g_present_frames
 		                                        : FAST_PRESENT_GUESS_US);
 		int ran = 0;
+		uint64_t perf_core = 0;   /* RikuGame: the turn's time in the core */
 
 		g_frame_fresh = false;
 		g_audio_fast = fast || rw;   /* RikuGame: rewind is silent */
@@ -1597,6 +1601,7 @@ static int run_session_inner(const diatom_session *sn)
 			g_core->run();
 			frames++;
 			ran++;
+			perf_core = diatom_port_now_us() - batch_t0;   /* RikuGame */
 		} else
 		for (;;) {
 			bool     shown = true;
@@ -1626,6 +1631,7 @@ static int run_session_inner(const diatom_session *sn)
 			/* A running average, an eighth new, of each kind. The first one
 			 * measured seeds both, so the first fast turn has a figure. */
 			cost = (double)(diatom_port_now_us() - s0);
+			perf_core += (uint64_t)cost;   /* RikuGame */
 			if (shown) shown_us = shown_us > 0.0 ? shown_us + (cost - shown_us) / 8.0 : cost;
 			else       unshown_us = unshown_us + (cost - unshown_us) / 8.0;
 			if (unshown_us <= 0.0) unshown_us = shown_us;
@@ -1943,6 +1949,19 @@ static int run_session_inner(const diatom_session *sn)
 			size_t q = diatom_port_audio_queued();
 			if (q < q_min) q_min = q;
 			if (q > q_max) q_max = q;
+			/* RikuGame: the turn, for the port's performance overlay */
+			diatom_port_perf_turn(&(diatom_perf_turn){
+				.start_us = batch_t0,
+				.core_us = (uint32_t)perf_core,
+				.work_us = (uint32_t)(diatom_port_now_us() - batch_t0),
+				.frames = (uint16_t)ran,
+				.periods = (uint8_t)periods,
+				.mode = (uint8_t)(rw ? 2 : fast ? 1 : 0),
+				.fps = (float)av.timing.fps,
+				.audio_us = g_caps.audio_rate > 0
+				            ? (uint32_t)((uint64_t)q * 1000000u / (unsigned)g_caps.audio_rate) : 0,
+				.audio_dropped = (uint32_t)diatom_audio_dropped(),
+			});
 		}
 		diatom_audio_sync();
 

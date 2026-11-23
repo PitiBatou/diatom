@@ -2,8 +2,9 @@
  * is player 1; players 2 to 4 have none). Select with R1 held is fast forward
  * and with L1 held rewind, each a step faster the longer it is held; Select
  * with R2 is a quick save and with L2 a quick load; MENU with Left or Right
- * picks the quick save slot. The slots are the launcher's: saving, loading
- * and the slot number are events it is told (HOTKEY key=...).
+ * picks the quick save slot, and with Up or Down steps the performance
+ * overlay's level. The slots and the level are the launcher's: these are
+ * events it is told (HOTKEY key=...).
  *
  * Select alone reaches the game a little late: it is held back until it is
  * let go (then given as a short press), another button is pressed, or
@@ -25,7 +26,9 @@ enum {
 	RG_HK_SAVE,       /* Select+R2 */
 	RG_HK_LOAD,       /* Select+L2 */
 	RG_HK_SLOT_PREV,  /* MENU+Left */
-	RG_HK_SLOT_NEXT   /* MENU+Right */
+	RG_HK_SLOT_NEXT,  /* MENU+Right */
+	RG_HK_PERF_MORE,  /* MENU+Up */
+	RG_HK_PERF_LESS   /* MENU+Down */
 };
 
 typedef struct {

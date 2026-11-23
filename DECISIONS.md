@@ -49,6 +49,21 @@ each choice. RIKUGAME.md maps where we differ from upstream; RECORDS.md
   port 2 as well, as a Saturn with two pads would (2026-11-19). Saturn only for
   now; the other systems are meant to follow, each after a multiplayer test.
 
+## Performance overlay
+
+- **Four levels as the Steam Deck's, recording to CSV** (Bap, 2026-11-23).
+  Text at twice a 5x7 font's size, 12 pixels a character: readable on the
+  4-inch 640x480 panel; the full panel, 21 columns, takes 262 of the 640.
+- **Drawn as two textures:** the panel, drawn by the sampling thread twice a
+  second, and the graph, drawn and uploaded each frame. Drawing them in
+  rectangles would be thousands of draw calls a frame. On the device
+  (ActRaiser, Full and recording): 0.2-0.3 ms a frame in the presenting
+  thread, 1-3 ms each half second in the sampling thread, 60.10 fps against
+  60.10 (2026-11-23).
+- **GPU busy from Panfrost's own count** of this process's fragment and
+  vertex time, which it keeps only with profiling on: on for Full or a
+  recording.
+
 ## Hotkeys
 
 - **Select, not MENU, for fast forward, rewind, quick save and load; none

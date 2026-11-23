@@ -4,6 +4,7 @@
  * on the panel or fitted to HDMI's 4:3 frame. DRM master is held only while
  * presenting. Volume/backlight calibration is inherited from Pixel 2. No
  * libretro dependency enters this port. */
+#define _GNU_SOURCE   /* pthread_setname_np: the threads named for top and perf */
 #include <SDL.h>
 
 #include <EGL/egl.h>
@@ -27,6 +28,10 @@
 #include <sys/ioctl.h>
 #include <dirent.h>
 #include <math.h>
+#include <sys/resource.h>
+#include <sys/stat.h>
+#include <sys/syscall.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "diatom_port.h"
@@ -36,6 +41,7 @@
 #define ARCS_PADS_CLAIM             /* this side feeds the game: players claimed */
 #include "arcs_shared.h"     /* What the launcher and Diatom share */
 #include "arcs_pads.h"      /* External controllers */
+#include "arcs_perf.h"      /* The performance overlay's pictures */
 
 #define AUDIO_RATE 48000
 /* Audio capacity is 4096 frames (about 85 ms at 48 kHz); rate control targets
@@ -134,6 +140,26 @@ static bool           g_ov_dirty;           /* a new image to upload */
 static uint64_t g_osd_until;
 static int      g_osd_level, g_osd_max, g_osd_kind;   /* kind 0 volume, 1 brightness */
 static bool     g_lowbat, g_lowbat_blink;   /* the low-battery disc; under g_mx */
+
+/* The performance overlay (port/arcs_perf.h): its level from PERF_FILE, the
+ * panel the sampling thread drew, the graph the presenting thread draws each
+ * frame from the turns diatom reports, and what that drawing costs */
+#define PERF_RING 1024
+#define PERF_X    8
+#define PERF_Y    8
+static diatom_perf_turn g_perf_ring[PERF_RING];
+static _Atomic uint32_t g_perf_head;              /* turns written, in all */
+static _Atomic int      g_perf_level;
+static pthread_mutex_t  g_perf_mx = PTHREAD_MUTEX_INITIALIZER;
+static perf_canvas      g_perf_panel;             /* under g_perf_mx */
+static int              g_perf_panel_level;       /* under g_perf_mx */
+static bool             g_perf_panel_new;         /* under g_perf_mx */
+static double           g_perf_target_ms = 1000.0 / 60.0;   /* under g_perf_mx */
+static GLuint           g_perf_tex, g_perf_graph_tex;       /* presenting thread */
+static int              g_perf_tex_w, g_perf_tex_h, g_perf_tex_level;
+static perf_canvas      g_perf_graph;
+static int              g_perf_graph_w, g_perf_graph_h;
+static _Atomic uint64_t g_perf_osd_us, g_perf_osd_n;
 
 /* ---------- levels ---------------------------------------------------------- */
 
@@ -769,6 +795,117 @@ static void draw_low_battery(bool turned)
 	}
 }
 
+/* The newest turns as graph points, each the time to the next turn's start
+ * over the refreshes it stood for; a pause's gap draws as one frame */
+static int perf_points(perf_point *pts, int n, double target_ms)
+{
+	uint32_t head = atomic_load_explicit(&g_perf_head, memory_order_acquire);
+	uint32_t have = head > PERF_RING - 1 ? PERF_RING - 1 : head;
+	int m, i;
+
+	if (have < 2) return 0;
+	m = (int)(have - 1 < (uint32_t)n ? have - 1 : (uint32_t)n);
+	for (i = 0; i < m; i++) {
+		uint32_t k = head - 1 - (uint32_t)m + (uint32_t)i;
+		const diatom_perf_turn *t = &g_perf_ring[(k - 1) % PERF_RING];
+		const diatom_perf_turn *u = &g_perf_ring[k % PERF_RING];
+		double per = t->periods ? t->periods : 1;
+		double d = (double)(u->start_us - t->start_us) / 1000.0 / per;
+
+		if (d <= 0 || d > 250) d = target_ms;
+		pts[i].frame_ms = (float)d;
+		pts[i].core_ms  = (float)(t->core_us / 1000.0 / per);
+	}
+	return m;
+}
+
+static void perf_tex_params(GLuint tex)
+{
+	glBindTexture(GL_TEXTURE_2D, tex);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+}
+
+/* Before a frame is drawn: the sampler's newest panel and this frame's graph,
+ * uploaded. Returns the level to draw, 0 for none (also while the sampler
+ * hasn't drawn a level just chosen). */
+static int perf_prepare(void)
+{
+	static perf_point pts[PERF_RING];
+	int level = atomic_load(&g_perf_level);
+	uint64_t t0;
+	double target_ms;
+	perf_layout l;
+
+	if (level <= PERF_OFF || level >= PERF_LEVELS) return 0;
+	t0 = diatom_port_now_us();
+	pthread_mutex_lock(&g_perf_mx);
+	if (g_perf_panel_new && g_perf_panel.px) {
+		if (!g_perf_tex) {
+			glGenTextures(1, &g_perf_tex);
+			perf_tex_params(g_perf_tex);
+		}
+		glBindTexture(GL_TEXTURE_2D, g_perf_tex);
+		glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, g_perf_panel.w, g_perf_panel.h, 0,
+		             GL_RGBA, GL_UNSIGNED_BYTE, g_perf_panel.px);
+		g_perf_tex_w = g_perf_panel.w;
+		g_perf_tex_h = g_perf_panel.h;
+		g_perf_tex_level = g_perf_panel_level;
+		g_perf_panel_new = false;
+	}
+	target_ms = g_perf_target_ms;
+	pthread_mutex_unlock(&g_perf_mx);
+	if (!g_perf_tex || g_perf_tex_level != level) return 0;
+
+	l = perf_layout_of(level);
+	if (l.gw > 0 && perf_canvas_size(&g_perf_graph, l.gw, l.gh)) {
+		int n = perf_points(pts, l.gw, target_ms);
+
+		perf_graph(&g_perf_graph, pts, n, target_ms);
+		if (!g_perf_graph_tex) {
+			glGenTextures(1, &g_perf_graph_tex);
+			perf_tex_params(g_perf_graph_tex);
+		}
+		glBindTexture(GL_TEXTURE_2D, g_perf_graph_tex);
+		glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+		if (g_perf_graph_w != l.gw || g_perf_graph_h != l.gh) {
+			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, l.gw, l.gh, 0,
+			             GL_RGBA, GL_UNSIGNED_BYTE, g_perf_graph.px);
+			g_perf_graph_w = l.gw;
+			g_perf_graph_h = l.gh;
+		} else {
+			glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, l.gw, l.gh,
+			                GL_RGBA, GL_UNSIGNED_BYTE, g_perf_graph.px);
+		}
+	}
+	atomic_fetch_add(&g_perf_osd_us, diatom_port_now_us() - t0);
+	atomic_fetch_add(&g_perf_osd_n, 1);
+	return level;
+}
+
+/* The panel at the top left, the graph in its place; nearest on the panel,
+ * where it is drawn at its own size, linear when scaled up for HDMI */
+static void draw_perf(int level, bool turned)
+{
+	perf_layout l = perf_layout_of(level);
+	GLint filter = turned ? GL_NEAREST : GL_LINEAR;
+
+	glBindTexture(GL_TEXTURE_2D, g_perf_tex);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+	draw_textured(g_perf_tex, (float)g_perf_tex_w, (float)g_perf_tex_h, NULL,
+	              PERF_X, PERF_Y, (float)g_perf_tex_w, (float)g_perf_tex_h, turned);
+	if (l.gw > 0 && g_perf_graph_tex) {
+		glBindTexture(GL_TEXTURE_2D, g_perf_graph_tex);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+		draw_textured(g_perf_graph_tex, (float)l.gw, (float)l.gh, NULL,
+		              (float)(PERF_X + l.gx), (float)(PERF_Y + l.gy),
+		              (float)l.gw, (float)l.gh, turned);
+	}
+}
+
 /* A row-major 3x3 linear-light color matrix, read from /etc/panel-color at
  * startup; # lines are ignored. Without the file, no correction. */
 #define MATRIX_PATH "/etc/panel-color"
@@ -1080,7 +1217,7 @@ void diatom_port_display_mode(const char *name)
 /* Draws one frame and whatever is over it onto the current target */
 static void draw_scene(const mailbox_frame *f, bool overlay_live, bool osd_live,
                        int osd_kind, int osd_level, int osd_max, bool lowbat,
-                       bool turned)
+                       int perf, bool turned)
 {
 	GLuint prog;
 	GLint  filter;
@@ -1232,6 +1369,8 @@ static void draw_scene(const mailbox_frame *f, bool overlay_live, bool osd_live,
 		draw_level_bar(osd_kind, osd_level, osd_max, turned);
 	if (lowbat)
 		draw_low_battery(turned);
+	if (perf)
+		draw_perf(perf, turned);
 	glDisable(GL_BLEND);
 }
 
@@ -1407,6 +1546,506 @@ static void show_frame(void)
 	g_shown_bo = bo;
 }
 
+/* ==================== the performance overlay's sampling ==================== */
+
+/* Recordings, a pair of CSV files a game: each turn, and each reading */
+#define PERF_DIR "/mnt/SDCARD/.userdata/arcs/perf"
+
+static pthread_t   g_perf_thread;
+static bool        g_perf_thread_on;
+static atomic_bool g_perf_stop, g_perf_session_end;
+
+typedef struct {
+	/* The device's files, found once */
+	char gpu_freq[320], cpu_temp[320], gpu_temp[320], bat[320], profiling[340];
+	/* The last reading's counters */
+	bool     primed;
+	uint64_t t_us;
+	uint32_t head;
+	perf_cpu_times cpu;
+	unsigned long long gpu_ns;
+	int      gpu_fd;
+	uint64_t shown, repeats, draw_us, draws, osd_us, osd_n;
+	uint32_t dropped0;
+	bool     profiling_on;
+	perf_canvas canvas;
+	/* Recording */
+	FILE    *frames, *sys;
+	uint32_t rec_head;
+	uint32_t ended_at;   /* the turns written when the last game ended */
+	uint64_t rec_t0;
+	char     label[160];
+} perf_sampler;
+
+static size_t perf_read(const char *path, char *buf, size_t cap)
+{
+	int fd = open(path, O_RDONLY | O_CLOEXEC);
+	ssize_t n;
+
+	if (fd < 0) { buf[0] = '\0'; return 0; }
+	n = read(fd, buf, cap - 1);
+	close(fd);
+	if (n < 0) n = 0;
+	buf[n] = '\0';
+	return (size_t)n;
+}
+
+static long long perf_read_ll(const char *path)
+{
+	char b[64];
+
+	if (!path[0] || !perf_read(path, b, sizeof b)) return -1;
+	return strtoll(b, NULL, 10);
+}
+
+/* The GPU's clock, the CPU's and GPU's temperature zones, the battery and
+ * Panfrost's profiling switch, by what they call themselves */
+static void perf_find(perf_sampler *st)
+{
+	char path[320], b[64];
+	struct dirent *e;
+	DIR *d;
+
+	if ((d = opendir("/sys/class/devfreq"))) {
+		while ((e = readdir(d)))
+			if (strstr(e->d_name, "gpu")) {
+				snprintf(st->gpu_freq, sizeof st->gpu_freq, "/sys/class/devfreq/%s/cur_freq", e->d_name);
+				break;
+			}
+		closedir(d);
+	}
+	if ((d = opendir("/sys/class/thermal"))) {
+		while ((e = readdir(d))) {
+			if (strncmp(e->d_name, "thermal_zone", 12)) continue;
+			snprintf(path, sizeof path, "/sys/class/thermal/%s/type", e->d_name);
+			perf_read(path, b, sizeof b);
+			snprintf(path, sizeof path, "/sys/class/thermal/%s/temp", e->d_name);
+			if (strstr(b, "cpu") && !st->cpu_temp[0]) snprintf(st->cpu_temp, sizeof st->cpu_temp, "%s", path);
+			if (strstr(b, "gpu") && !st->gpu_temp[0]) snprintf(st->gpu_temp, sizeof st->gpu_temp, "%s", path);
+		}
+		closedir(d);
+	}
+	if ((d = opendir("/sys/class/power_supply"))) {
+		while ((e = readdir(d))) {
+			if (e->d_name[0] == '.') continue;
+			snprintf(path, sizeof path, "/sys/class/power_supply/%s/type", e->d_name);
+			perf_read(path, b, sizeof b);
+			if (!strncmp(b, "Battery", 7)) {
+				snprintf(st->bat, sizeof st->bat, "/sys/class/power_supply/%s", e->d_name);
+				break;
+			}
+		}
+		closedir(d);
+	}
+	if ((d = opendir("/sys/bus/platform/drivers/panfrost"))) {
+		while ((e = readdir(d))) {
+			snprintf(path, sizeof path, "/sys/bus/platform/drivers/panfrost/%s/profiling", e->d_name);
+			if (strchr(e->d_name, '.') && e->d_name[0] != '.' && access(path, W_OK) == 0) {
+				snprintf(st->profiling, sizeof st->profiling, "%s", path);
+				break;
+			}
+		}
+		closedir(d);
+	}
+	st->gpu_fd = -1;
+}
+
+/* Panfrost counts each client's busy time only while profiling is on: on for
+ * the full panel or a recording, and off again after */
+static void perf_profiling(perf_sampler *st, bool on)
+{
+	int fd;
+
+	if (!st->profiling[0] || st->profiling_on == on) return;
+	if ((fd = open(st->profiling, O_WRONLY | O_CLOEXEC)) >= 0) {
+		if (write(fd, on ? "1" : "0", 1) == 1) st->profiling_on = on;
+		close(fd);
+	}
+}
+
+/* This process's Panfrost client: its fdinfo, the file descriptor kept */
+static bool perf_gpu(perf_sampler *st, perf_gpu_info *g)
+{
+	char path[300], buf[2048];
+	struct dirent *e;
+	DIR *d;
+
+	if (st->gpu_fd >= 0) {
+		snprintf(path, sizeof path, "/proc/self/fdinfo/%d", st->gpu_fd);
+		perf_read(path, buf, sizeof buf);
+		perf_parse_fdinfo(buf, g);
+		if (g->panfrost) return true;
+		st->gpu_fd = -1;
+	}
+	if (!(d = opendir("/proc/self/fdinfo"))) return false;
+	while ((e = readdir(d))) {
+		if (e->d_name[0] < '0' || e->d_name[0] > '9') continue;
+		snprintf(path, sizeof path, "/proc/self/fdinfo/%s", e->d_name);
+		perf_read(path, buf, sizeof buf);
+		perf_parse_fdinfo(buf, g);
+		if (g->panfrost) {
+			st->gpu_fd = atoi(e->d_name);
+			break;
+		}
+	}
+	closedir(d);
+	return g->panfrost;
+}
+
+/* A counter that a game's end set back to zero reads from zero */
+static uint64_t perf_delta(uint64_t now, uint64_t was)
+{
+	return now >= was ? now - was : now;
+}
+
+/* One reading: the turns since the last, the screen's counters, and the
+ * device's files */
+static void perf_take(perf_sampler *st, perf_sample *s)
+{
+	char buf[4096];
+	uint64_t now = diatom_port_now_us();
+	uint32_t head = atomic_load_explicit(&g_perf_head, memory_order_acquire);
+	uint64_t shown = g_stat_shown, repeats = g_stat_repeats, draw_us = g_stat_draw_us,
+	         draws = g_stat_draws, osd_us = g_perf_osd_us, osd_n = g_perf_osd_n;
+	perf_cpu_times cpu;
+	perf_gpu_info gpu;
+	long long v;
+	int i;
+
+	memset(s, 0, sizeof *s);
+	s->fps = s->frame_ms = s->frame_max_ms = s->core_ms = s->draw_ms = s->osd_ms = -1;
+	s->cpu_pct = s->cpu_mhz = s->cpu_max_mhz = s->cpu_top_mhz = s->cpu_c = -1;
+	s->gpu_pct = s->gpu_mhz = s->gpu_c = -1;
+	s->mem_free_mb = s->mem_diatom_mb = s->mem_gpu_mb = -1;
+	s->bat_pct = s->bat_ma = s->bat_mw = s->bat_min_left = -1;
+	s->snd_ms = s->snd_dropped = -1;
+	for (i = 0; i < 4; i++) s->cpu_core_pct[i] = -1;
+
+	/* The turns since the last reading */
+	if (st->primed && head > st->head + 1) {
+		uint32_t from = head - st->head > PERF_RING - 2 ? head - (PERF_RING - 2) : st->head;
+		double ms = 0, worst = 0, core = 0;
+		unsigned frames = 0, periods = 0;
+		uint32_t k;
+
+		for (k = from + 1; k < head; k++) {
+			const diatom_perf_turn *t = &g_perf_ring[(k - 1) % PERF_RING];
+			const diatom_perf_turn *u = &g_perf_ring[k % PERF_RING];
+			double d = (double)(u->start_us - t->start_us) / 1000.0;
+			double per = t->periods ? t->periods : 1;
+
+			if (d <= 0 || d > 250) continue;   /* across a pause */
+			ms += d;
+			if (d / per > worst) worst = d / per;
+			frames += t->frames;
+			periods += t->periods ? t->periods : 1;
+			core += t->core_us / 1000.0;
+		}
+		if (periods && ms > 0) {
+			s->fps = frames * 1000.0 / ms;
+			s->frame_ms = ms / periods;
+			s->frame_max_ms = worst;
+			s->core_ms = frames ? core / frames : 0;
+		}
+	}
+	if (head) {
+		const diatom_perf_turn *last = &g_perf_ring[(head - 1) % PERF_RING];
+
+		s->target_fps = last->fps;
+		s->mode = last->mode;
+		s->snd_ms = (int)(last->audio_us / 1000);
+		if (!st->primed) st->dropped0 = last->audio_dropped;
+		s->snd_dropped = (int)(last->audio_dropped - st->dropped0);
+		if (last->fps > 0) {
+			pthread_mutex_lock(&g_perf_mx);
+			g_perf_target_ms = 1000.0 / last->fps;
+			pthread_mutex_unlock(&g_perf_mx);
+		}
+	}
+	if (st->primed) {
+		uint64_t dd = perf_delta(draws, st->draws), on = perf_delta(osd_n, st->osd_n);
+
+		s->late = (int)perf_delta(repeats, st->repeats);
+		if (dd) s->draw_ms = (double)perf_delta(draw_us, st->draw_us) / (double)dd / 1000.0;
+		if (on) s->osd_ms = (double)perf_delta(osd_us, st->osd_us) / (double)on / 1000.0;
+	}
+	(void)shown;
+
+	/* The CPU: all, each core, the clock, cooling's cap and the temperature */
+	perf_read("/proc/stat", buf, sizeof buf);
+	perf_parse_stat(buf, &cpu);
+	if (st->primed) {
+		s->cpu_pct = perf_pct(st->cpu.busy[0], st->cpu.total[0], cpu.busy[0], cpu.total[0]);
+		for (i = 0; i < 4; i++)
+			s->cpu_core_pct[i] = perf_pct(st->cpu.busy[i + 1], st->cpu.total[i + 1],
+			                              cpu.busy[i + 1], cpu.total[i + 1]);
+	}
+	st->cpu = cpu;
+	if ((v = perf_read_ll("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq")) > 0) s->cpu_mhz = (int)(v / 1000);
+	if ((v = perf_read_ll("/sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq")) > 0) s->cpu_max_mhz = (int)(v / 1000);
+	if ((v = perf_read_ll("/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq")) > 0) s->cpu_top_mhz = (int)(v / 1000);
+	if ((v = perf_read_ll(st->cpu_temp)) > 0) s->cpu_c = (int)((v + 500) / 1000);
+
+	/* The GPU: its clock, temperature, this process's busy time and memory */
+	if ((v = perf_read_ll(st->gpu_freq)) > 0) s->gpu_mhz = (int)(v / 1000000);
+	if ((v = perf_read_ll(st->gpu_temp)) > 0) s->gpu_c = (int)((v + 500) / 1000);
+	if (perf_gpu(st, &gpu)) {
+		unsigned long long ns = gpu.frag_ns > gpu.vert_ns ? gpu.frag_ns : gpu.vert_ns;
+
+		if (st->profiling_on && st->primed && st->gpu_ns && ns >= st->gpu_ns && now > st->t_us)
+			s->gpu_pct = (int)((ns - st->gpu_ns) / 10 / (now - st->t_us));
+		if (s->gpu_pct > 100) s->gpu_pct = 100;
+		st->gpu_ns = st->profiling_on ? ns : 0;
+		if (gpu.resident_kib >= 0) s->mem_gpu_mb = (int)(gpu.resident_kib / 1024);
+	}
+
+	/* Memory free, and this process's */
+	perf_read("/proc/meminfo", buf, sizeof buf);
+	{
+		const char *m = strstr(buf, "MemAvailable:");
+
+		if (m) s->mem_free_mb = (int)(strtol(m + 13, NULL, 10) / 1024);
+	}
+	perf_read("/proc/self/statm", buf, sizeof buf);
+	{
+		long pages = 0, rss = 0;
+
+		if (sscanf(buf, "%ld %ld", &pages, &rss) == 2)
+			s->mem_diatom_mb = (int)(rss * (sysconf(_SC_PAGESIZE) / 1024) / 1024);
+	}
+
+	/* The battery: level, draw and time left while discharging */
+	if (st->bat[0]) {
+		char p[360];
+		long long ua, uv, uah;
+
+		snprintf(p, sizeof p, "%s/capacity", st->bat);
+		s->bat_pct = (int)perf_read_ll(p);
+		snprintf(p, sizeof p, "%s/current_avg", st->bat);
+		if ((ua = perf_read_ll(p)) == -1) {
+			snprintf(p, sizeof p, "%s/current_now", st->bat);
+			ua = perf_read_ll(p);
+		}
+		snprintf(p, sizeof p, "%s/voltage_avg", st->bat);
+		if ((uv = perf_read_ll(p)) <= 0) {
+			snprintf(p, sizeof p, "%s/voltage_now", st->bat);
+			uv = perf_read_ll(p);
+		}
+		snprintf(p, sizeof p, "%s/status", st->bat);
+		perf_read(p, buf, 64);
+		s->charging = !strncmp(buf, "Charging", 8) || !strncmp(buf, "Full", 4);
+		if (ua < 0) ua = -ua;
+		s->bat_ma = (int)(ua / 1000);
+		if (uv > 0) s->bat_mw = (int)(ua / 1000 * (uv / 1000) / 1000);
+		snprintf(p, sizeof p, "%s/charge_now", st->bat);
+		if (!s->charging && ua > 1000 && (uah = perf_read_ll(p)) > 0)
+			s->bat_min_left = (int)(uah * 60 / ua);
+	}
+
+	st->head = head;
+	st->t_us = now;
+	st->shown = shown;
+	st->repeats = repeats;
+	st->draw_us = draw_us;
+	st->draws = draws;
+	st->osd_us = osd_us;
+	st->osd_n = osd_n;
+	st->primed = true;
+}
+
+/* PERF_FILE: "level record", then the game's label; absent is off */
+static void perf_settings(int *level, bool *record, char *label, size_t cap)
+{
+	char buf[256], *nl;
+	int l = 0, r = 0;
+
+	*level = 0;
+	*record = false;
+	label[0] = '\0';
+	if (!perf_read(PERF_FILE, buf, sizeof buf)) return;
+	if (sscanf(buf, "%d %d", &l, &r) >= 1 && l > 0 && l < PERF_LEVELS) *level = l;
+	*record = r == 1;
+	if ((nl = strchr(buf, '\n'))) {
+		snprintf(label, cap, "%s", nl + 1);
+		label[strcspn(label, "\n")] = '\0';
+	}
+}
+
+static void perf_record_close(perf_sampler *st)
+{
+	if (st->frames) fclose(st->frames);
+	if (st->sys) fclose(st->sys);
+	st->frames = st->sys = NULL;
+}
+
+/* A recording's files, named by the time and the game */
+static bool perf_record_open(perf_sampler *st, const char *label)
+{
+	char name[200], path[400], stamp[32], clean[120];
+	time_t t = time(NULL);
+	size_t i, n = 0;
+
+	mkdir(PERF_DIR, 0755);
+	strftime(stamp, sizeof stamp, "%Y-%m-%d_%H-%M-%S", localtime(&t));
+	for (i = 0; label[i] && n < sizeof clean - 1; i++)
+		clean[n++] = strchr("/\\:*?\"<>|", label[i]) || (unsigned char)label[i] < 32 ? '_' : label[i];
+	clean[n] = '\0';
+	snprintf(name, sizeof name, "%s %s", stamp, n ? clean : "game");
+	snprintf(path, sizeof path, "%s/%s.frames.csv", PERF_DIR, name);
+	st->frames = fopen(path, "w");
+	snprintf(path, sizeof path, "%s/%s.system.csv", PERF_DIR, name);
+	st->sys = fopen(path, "w");
+	if (!st->frames || !st->sys) {
+		perf_record_close(st);
+		port_logf(DIATOM_LOG_WARN, "arcs: no recording in %s", PERF_DIR);
+		return false;
+	}
+	fprintf(st->frames, "t_ms,frame_ms,core_ms,work_ms,frames,periods,mode,audio_ms\n");
+	fprintf(st->sys, "t_ms,fps,target_fps,frame_ms,frame_max_ms,core_ms,draw_ms,late,"
+	                 "cpu_pct,cpu0,cpu1,cpu2,cpu3,cpu_mhz,cpu_max_mhz,cpu_c,"
+	                 "gpu_pct,gpu_mhz,gpu_c,mem_free_mb,diatom_mb,gpu_mem_mb,"
+	                 "bat_pct,bat_ma,bat_mw,charging,snd_ms,snd_dropped,osd_ms,sampler_ms\n");
+	st->rec_head = atomic_load(&g_perf_head);
+	st->rec_t0 = 0;
+	port_logf(DIATOM_LOG_INFO, "arcs: recording to %s/%s.*.csv", PERF_DIR, name);
+	return true;
+}
+
+/* The turns since the last write, and the reading */
+static void perf_record(perf_sampler *st, const perf_sample *s, double sampler_ms)
+{
+	uint32_t head = atomic_load_explicit(&g_perf_head, memory_order_acquire), k;
+
+	if (head - st->rec_head > PERF_RING - 2) st->rec_head = head - (PERF_RING - 2);
+	for (k = st->rec_head; k < head; k++) {
+		const diatom_perf_turn *t = &g_perf_ring[k % PERF_RING];
+		const diatom_perf_turn *u = k + 1 < head ? &g_perf_ring[(k + 1) % PERF_RING] : NULL;
+
+		if (!u) break;   /* its time runs to the next turn's start */
+		if (!st->rec_t0) st->rec_t0 = t->start_us;
+		fprintf(st->frames, "%.3f,%.3f,%.3f,%.3f,%u,%u,%u,%.1f\n",
+		        (double)(t->start_us - st->rec_t0) / 1000.0,
+		        (double)(u->start_us - t->start_us) / 1000.0,
+		        t->core_us / 1000.0, t->work_us / 1000.0,
+		        t->frames, t->periods, t->mode, t->audio_us / 1000.0);
+		st->rec_head = k + 1;
+	}
+	if (!st->rec_t0) return;
+	fprintf(st->sys, "%.1f,%.2f,%.3f,%.2f,%.2f,%.2f,%.2f,%d,%d,%d,%d,%d,%d,%d,%d,%d,"
+	                 "%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%.3f,%.3f\n",
+	        (double)(st->t_us - st->rec_t0) / 1000.0, s->fps, s->target_fps,
+	        s->frame_ms, s->frame_max_ms, s->core_ms, s->draw_ms, s->late,
+	        s->cpu_pct, s->cpu_core_pct[0], s->cpu_core_pct[1], s->cpu_core_pct[2],
+	        s->cpu_core_pct[3], s->cpu_mhz, s->cpu_max_mhz, s->cpu_c,
+	        s->gpu_pct, s->gpu_mhz, s->gpu_c, s->mem_free_mb, s->mem_diatom_mb,
+	        s->mem_gpu_mb, s->bat_pct, s->bat_ma, s->bat_mw, s->charging ? 1 : 0,
+	        s->snd_ms, s->snd_dropped, s->osd_ms, sampler_ms);
+	fflush(st->frames);
+	fflush(st->sys);
+}
+
+/* Four times a second: the settings; twice a second while anything is on, a
+ * reading, the panel drawn from it and handed to the presenting thread, and
+ * the recording. Runs at a lower priority than the game. */
+static void *perf_thread(void *arg)
+{
+	perf_sampler st;
+	uint64_t next = 0;
+	int level_was = -1;
+
+	memset(&st, 0, sizeof st);
+	perf_find(&st);
+	setpriority(PRIO_PROCESS, (id_t)syscall(SYS_gettid), 10);
+	while (!atomic_load(&g_perf_stop)) {
+		struct timespec ts = { 0, 250000000 };
+		char label[160];
+		int level;
+		bool record;
+		uint64_t now;
+
+		perf_settings(&level, &record, label, sizeof label);
+		atomic_store(&g_perf_level, level);
+		perf_profiling(&st, level == PERF_FULL || record);
+		/* A game's end or a new game ends a recording, and the counters
+		 * that game's end set back start over */
+		if (atomic_exchange(&g_perf_session_end, false)) {
+			perf_record_close(&st);
+			st.primed = false;
+			st.ended_at = atomic_load(&g_perf_head);
+		}
+		if (!record || strcmp(label, st.label)) perf_record_close(&st);
+		snprintf(st.label, sizeof st.label, "%s", label);
+
+		if (level == PERF_OFF && !record) {
+			st.primed = false;
+			level_was = level;
+			nanosleep(&ts, NULL);
+			continue;
+		}
+		now = diatom_port_now_us();
+		if (level != level_was || now >= next) {
+			perf_sample s;
+			uint64_t t0 = now;
+			double spent;
+
+			perf_take(&st, &s);
+			/* Opened once a game is running: a turn in the last second,
+			 * since the last game ended */
+			if (record && !st.frames && st.head > st.ended_at &&
+			    now - g_perf_ring[(st.head - 1) % PERF_RING].start_us < 1000000)
+				perf_record_open(&st, label);
+			s.recording = st.frames != NULL;
+			if (level != PERF_OFF) {
+				perf_render(&st.canvas, level, &s);
+				pthread_mutex_lock(&g_perf_mx);
+				if (perf_canvas_size(&g_perf_panel, st.canvas.w, st.canvas.h)) {
+					memcpy(g_perf_panel.px, st.canvas.px, (size_t)st.canvas.w * st.canvas.h * 4);
+					g_perf_panel_level = level;
+					g_perf_panel_new = true;
+				}
+				pthread_mutex_unlock(&g_perf_mx);
+			}
+			spent = (double)(diatom_port_now_us() - t0) / 1000.0;
+			if (st.frames) perf_record(&st, &s, spent);
+			next = now + 500000;
+			level_was = level;
+		}
+		nanosleep(&ts, NULL);
+	}
+	perf_record_close(&st);
+	perf_profiling(&st, false);
+	free(st.canvas.px);
+	return arg;
+}
+
+static void perf_start(void)
+{
+	if (pthread_create(&g_perf_thread, NULL, perf_thread, NULL) == 0) {
+		pthread_setname_np(g_perf_thread, "perf");
+		g_perf_thread_on = true;
+	} else {
+		diatom_port_log(DIATOM_LOG_WARN, "arcs: no performance sampling thread");
+	}
+}
+
+static void perf_stop(void)
+{
+	if (!g_perf_thread_on) return;
+	atomic_store(&g_perf_stop, true);
+	pthread_join(g_perf_thread, NULL);
+	g_perf_thread_on = false;
+}
+
+/* Each turn of the frame loop, from diatom: kept for the graph, the readings
+ * and the recording */
+void diatom_port_perf_turn(const diatom_perf_turn *t)
+{
+	uint32_t h = atomic_load_explicit(&g_perf_head, memory_order_relaxed);
+
+	g_perf_ring[h % PERF_RING] = *t;
+	atomic_store_explicit(&g_perf_head, h + 1, memory_order_release);
+}
+
 /* ==================== the presenting thread ================================= */
 
 static bool gl_start(void)
@@ -1538,7 +2177,8 @@ static bool capture_front(int front, const char *path)
 
 	upload_frame(&g_frames[front]);
 	g_capture_panel = !g_on_hdmi;
-	draw_scene(&g_frames[front], false, false, 0, 0, 0, false, false);
+	/* Without the performance overlay: a capture is a save's picture */
+	draw_scene(&g_frames[front], false, false, 0, 0, 0, false, 0, false);
 	g_capture_panel = false;
 	glReadPixels(0, 0, cw, g_surface_h, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
 
@@ -1687,7 +2327,7 @@ static void *present_thread(void *arg)
 	while (!g_thread_stop) {
 		int frame;
 		bool ov_live, osd_live, lowbat;
-		int osd_kind, osd_level, osd_max;
+		int osd_kind, osd_level, osd_max, perf;
 		uint64_t now, t0 = 0;
 
 		if (g_pending < 0 && !g_want_blank && !g_capture_path) {
@@ -1755,8 +2395,9 @@ static void *present_thread(void *arg)
 		}
 		t0 = diatom_port_now_us();
 		upload_frame(&g_frames[frame]);
+		perf = perf_prepare();
 		draw_scene(&g_frames[frame], ov_live, osd_live, osd_kind, osd_level,
-		           osd_max, lowbat, g_turned);
+		           osd_max, lowbat, perf, g_turned);
 		eglSwapBuffers(g_egl_display, g_egl_surface);
 		{
 			uint64_t spent = diatom_port_now_us() - t0;
@@ -1881,6 +2522,7 @@ void diatom_port_session_summary(void)
 	uint64_t draw_max = atomic_exchange(&g_stat_draw_max_us, 0);
 
 	atomic_store(&g_stat_have_seq, false);
+	atomic_store(&g_perf_session_end, true);   /* a recording ends with its game */
 	printf("diatom: screen %llu frames shown, %llu replaced before showing, %llu refreshes "
 	       "repeated, %llu long gaps; draw avg %.2f ms max %.2f ms\n",
 	       (unsigned long long)shown, (unsigned long long)replaced,
@@ -2506,6 +3148,8 @@ bool diatom_port_init(diatom_port_caps *out)
 	g_mixer_fd = mixer_open();
 	jack_open();
 	input_open();
+	pthread_setname_np(g_thread, "present");
+	perf_start();
 
 	/* No audio here: it opens once the launcher has drawn, or at the first
 	 * game; see diatom_port_audio_start. */
@@ -2529,6 +3173,7 @@ void diatom_port_shutdown(void)
 {
 	int i;
 
+	perf_stop();
 	if (g_thread_running) {
 		drain();
 		pthread_mutex_lock(&g_mx);

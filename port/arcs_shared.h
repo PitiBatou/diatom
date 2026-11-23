@@ -54,6 +54,11 @@ static const unsigned char bright_ladder[] = {
  *                        output's settings; TortOS removes it and resumes.
  *   HDMI_MOVED_FILE      created by TortOS when its menu changes the HDMI
  *                        mode; Diatom removes it and rebuilds the output.
+ *   PERF_FILE            the performance overlay: "level record" (level 0
+ *                        off, 1 FPS, 2 graph, 3 full; record 0 or 1), then
+ *                        the game's name. TortOS writes it before each game
+ *                        and on a change; Diatom's port reads it four times
+ *                        a second. Absent: off.
  *
  * The controllers' four files (/tmp/arcs-pads*) are in arcs_pads_rules.h. */
 #define LEVELS_FILE          "/tmp/arcs-levels"
@@ -64,6 +69,7 @@ static const unsigned char bright_ladder[] = {
 #define SETTINGS_OUTPUT_FILE "/tmp/arcs-settings-output"
 #define OUTPUT_MOVED_FILE    "/tmp/arcs-output-moved"
 #define HDMI_MOVED_FILE      "/tmp/arcs-hdmi-moved"
+#define PERF_FILE            "/tmp/arcs-perf"
 
 /* Writes text to path.new and renames it over path, so a reader sees the old
  * file or the new one, never part of one. False on any failure, the old file

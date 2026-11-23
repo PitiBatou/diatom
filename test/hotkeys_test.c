@@ -123,12 +123,20 @@ int main(void)
 	/* MENU with Left and Right: the slot, the d-pad hidden, MENU a chord */
 	rg_hotkeys_reset(0);
 	frame(B(MENU));
-	expect("menu: Left and Right hidden", (hk.hide & (B(LEFT) | B(RIGHT))) == (B(LEFT) | B(RIGHT)));
+	expect("menu: the d-pad hidden", (hk.hide & (B(LEFT) | B(RIGHT) | B(UP) | B(DOWN))) == (B(LEFT) | B(RIGHT) | B(UP) | B(DOWN)));
 	frame(B(MENU) | B(RIGHT));
 	expect("menu: next slot", hk.event == RG_HK_SLOT_NEXT && hk.menu_chord);
 	frame(B(MENU));
 	frame(B(MENU) | B(LEFT));
 	expect("menu: previous slot", hk.event == RG_HK_SLOT_PREV);
+	frame(B(MENU));
+	frame(B(MENU) | B(UP));
+	expect("menu: the overlay's level up", hk.event == RG_HK_PERF_MORE && hk.menu_chord);
+	frame(B(MENU));
+	frame(B(MENU) | B(DOWN));
+	expect("menu: and down", hk.event == RG_HK_PERF_LESS && (hk.hide & B(DOWN)));
+	frame(B(MENU));
+	frame(B(MENU) | B(LEFT));
 	frame(B(LEFT));
 	expect("menu: Left hidden until let go", hk.hide & B(LEFT));
 	frame(0);

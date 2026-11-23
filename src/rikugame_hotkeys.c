@@ -7,7 +7,7 @@
 
 #define B(x)   DIATOM_BIT(DIATOM_BTN_##x)
 #define CHORD  (B(L1) | B(R1) | B(L2) | B(R2))
-#define DPAD_H (B(LEFT) | B(RIGHT))
+#define DPAD   (B(LEFT) | B(RIGHT) | B(UP) | B(DOWN))
 
 /* Select: up; down and held back; down and the game's; down and a modifier */
 static enum { SEL_UP, SEL_WAIT, SEL_GAME, SEL_CHORD } g_sel;
@@ -15,7 +15,7 @@ static uint64_t g_sel_t0;
 static int      g_tap;         /* frames a held-back Select is still given */
 static uint32_t g_prev;
 static uint32_t g_chord_hold;  /* chord buttons hidden until let go */
-static uint32_t g_dpad_hold;   /* Left and Right, hidden from MENU's press */
+static uint32_t g_dpad_hold;   /* the d-pad, hidden from MENU's press */
 static int      g_hold;        /* the ramp running: 1 fast forward, -1 rewind */
 static uint64_t g_hold_t0;
 static bool     g_rw_ended;
@@ -102,14 +102,15 @@ void rg_hotkeys_frame(uint32_t buttons, uint64_t now_us, rg_hotkeys *out)
 		else if (!g_rw_ended) out->rw = step == 2 ? 4 : step + 1;
 	}
 
-	/* MENU with Left or Right: Left and Right are MENU's from the moment it
-	 * is down, so the press doesn't reach the game, and stay hidden until
-	 * let go */
+	/* MENU with the d-pad: the d-pad is MENU's from the moment it is down,
+	 * so the press doesn't reach the game, and stays hidden until let go */
 	if (buttons & B(MENU)) {
-		g_dpad_hold = DPAD_H;
+		g_dpad_hold = DPAD;
 		if (!out->event && (pressed & B(LEFT)))       out->event = RG_HK_SLOT_PREV;
 		else if (!out->event && (pressed & B(RIGHT))) out->event = RG_HK_SLOT_NEXT;
-		if (pressed & DPAD_H) out->menu_chord = true;
+		else if (!out->event && (pressed & B(UP)))    out->event = RG_HK_PERF_MORE;
+		else if (!out->event && (pressed & B(DOWN)))  out->event = RG_HK_PERF_LESS;
+		if (pressed & DPAD) out->menu_chord = true;
 	} else {
 		g_dpad_hold &= buttons;
 	}
@@ -125,6 +126,8 @@ const char *rg_hotkeys_name(int event)
 	case RG_HK_LOAD:      return "load";
 	case RG_HK_SLOT_PREV: return "slot_prev";
 	case RG_HK_SLOT_NEXT: return "slot_next";
+	case RG_HK_PERF_MORE: return "perf_more";
+	case RG_HK_PERF_LESS: return "perf_less";
 	default:              return NULL;
 	}
 }

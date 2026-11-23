@@ -129,6 +129,21 @@ bool diatom_port_set_rotation(unsigned quarter_turns);
  * on HDMI, where a whole-number scale must be one in the TV's pixels). */
 void diatom_port_display_mode(const char *name);
 
+/* RikuGame: one turn of the frame loop, for a port's performance overlay
+ * (the RG ARC-S's, port/arcs_perf.h). Optional: the weak default drops it. */
+typedef struct {
+	uint64_t start_us;       /* when the turn began */
+	uint32_t core_us;        /* in the core and its per-frame work */
+	uint32_t work_us;        /* the whole turn but its wait */
+	uint16_t frames;         /* core frames run */
+	uint8_t  periods;        /* refreshes it stands for */
+	uint8_t  mode;           /* 0 play, 1 fast forward, 2 rewind */
+	float    fps;            /* the game's own rate */
+	uint32_t audio_us;       /* sound queued */
+	uint32_t audio_dropped;  /* sound frames dropped, in all */
+} diatom_perf_turn;
+void diatom_port_perf_turn(const diatom_perf_turn *t);
+
 /* An image composited over the presented frame for a while, in SCREEN space -
  * the same job the port already does for its own level bar, which is why it
  * lives here rather than in the host: the OSD is drawn after scaling, and a
