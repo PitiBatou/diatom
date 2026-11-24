@@ -135,7 +135,10 @@ beside its own face) at 15 pixels through SDL_ttf, each glyph on the line's
 baseline and digits in cells as wide as the widest so a number holds still;
 without the file, a 5x7 font of our own at twice its size. TortOS chooses the level and whether to record in
 `/tmp/arcs-perf` (`PERF_FILE`); a recording writes each turn and each
-reading to a pair of CSV files a game in `.userdata/arcs/perf`. A sampling
+reading to a pair of CSV files a game in `.userdata/arcs/perf`, and at its
+end a `.summary` of key=value lines (the average and lowest rates, the share
+at full speed, missed refreshes, the core's time, the hottest CPU and GPU,
+the battery's draw off the charger) for TortOS's Performance page. A sampling
 thread, at a lower priority, reads the device's files twice a second and
 draws the panel; the presenting thread uploads it and draws the graph each
 frame. Panfrost's profiling is on only for Full or a recording. Captures

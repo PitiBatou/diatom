@@ -66,6 +66,11 @@ each choice. RIKUGAME.md maps where we differ from upstream; RECORDS.md
   (ActRaiser, Full and recording): 0.2-0.3 ms a frame in the presenting
   thread, 1-3 ms each half second in the sampling thread, 60.10 fps against
   60.10 (2026-11-23).
+- **A summary beside each recording**, written when it closes, so Over The
+  Hare's Performance page lists recordings without reading every CSV. A
+  recording cut short (a power-off) has none; the page works it out from its
+  system.csv. The battery's draw counts readings off the charger only:
+  while charging, the reading is the charge.
 - **GPU busy from Panfrost's own count** of this process's fragment and
   vertex time, which it keeps only with profiling on: on for Full or a
   recording.

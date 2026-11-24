@@ -1678,6 +1678,13 @@ typedef struct {
 	FILE    *frames, *sys;
 	uint32_t rec_head;
 	uint32_t ended_at;   /* the turns written when the last game ended */
+	/* The recording's summary, kept as it goes and written at its end */
+	char     rec_base[400];
+	long     rec_start;
+	unsigned sum_n, sum_full, sum_late, sum_mw_n;
+	double   sum_fps, sum_core, sum_cpu, sum_mw, sum_target, max_frame;
+	int      max_cpu_c, max_gpu_c, bat_first, bat_last, cpu_top, charged;
+	double   rec_secs;
 	uint64_t rec_t0;
 	char     label[160];
 } perf_sampler;
@@ -1976,11 +1983,35 @@ static void perf_settings(int *level, bool *record, char *label, size_t cap)
 	}
 }
 
+/* The summary Over The Hare's Performance page lists, beside the CSVs:
+ * key=value lines (TortOS's src/rikugame_web.c) */
+static void perf_summary_write(perf_sampler *st)
+{
+	char path[440];
+	FILE *f;
+
+	if (!st->sum_n || !st->rec_base[0]) return;
+	snprintf(path, sizeof path, "%s.summary", st->rec_base);
+	if (!(f = fopen(path, "w"))) return;
+	fprintf(f, "start=%ld\nsecs=%.1f\ntarget=%.3f\nfps=%.2f\nfull=%.4f\nlate=%u\n"
+	           "core_ms=%.2f\nframe_max_ms=%.2f\ncpu_pct=%.1f\ncpu_c_max=%d\ngpu_c_max=%d\n",
+	        st->rec_start, st->rec_secs, st->sum_target / st->sum_n, st->sum_fps / st->sum_n,
+	        (double)st->sum_full / st->sum_n, st->sum_late, st->sum_core / st->sum_n,
+	        st->max_frame, st->sum_cpu / st->sum_n, st->max_cpu_c, st->max_gpu_c);
+	if (st->sum_mw_n) fprintf(f, "mw=%.0f\n", st->sum_mw / st->sum_mw_n);
+	if (st->bat_first >= 0) fprintf(f, "bat_start=%d\nbat_end=%d\n", st->bat_first, st->bat_last);
+	if (st->cpu_top > 0) fprintf(f, "cpu_top_mhz=%d\n", st->cpu_top);
+	fprintf(f, "charging=%d\n", st->charged);
+	fclose(f);
+}
+
 static void perf_record_close(perf_sampler *st)
 {
+	if (st->frames || st->sys) perf_summary_write(st);
 	if (st->frames) fclose(st->frames);
 	if (st->sys) fclose(st->sys);
 	st->frames = st->sys = NULL;
+	st->rec_base[0] = '\0';
 }
 
 /* A recording's files, named by the time and the game */
@@ -1996,6 +2027,13 @@ static bool perf_record_open(perf_sampler *st, const char *label)
 		clean[n++] = strchr("/\\:*?\"<>|", label[i]) || (unsigned char)label[i] < 32 ? '_' : label[i];
 	clean[n] = '\0';
 	snprintf(name, sizeof name, "%s %s", stamp, n ? clean : "game");
+	snprintf(st->rec_base, sizeof st->rec_base, "%s/%s", PERF_DIR, name);
+	st->rec_start = (long)t;
+	st->sum_n = st->sum_full = st->sum_late = st->sum_mw_n = 0;
+	st->sum_fps = st->sum_core = st->sum_cpu = st->sum_mw = st->sum_target = st->max_frame = 0;
+	st->max_cpu_c = st->max_gpu_c = st->cpu_top = st->charged = 0;
+	st->bat_first = st->bat_last = -1;
+	st->rec_secs = 0;
 	snprintf(path, sizeof path, "%s/%s.frames.csv", PERF_DIR, name);
 	st->frames = fopen(path, "w");
 	snprintf(path, sizeof path, "%s/%s.system.csv", PERF_DIR, name);
@@ -2036,6 +2074,25 @@ static void perf_record(perf_sampler *st, const perf_sample *s, double sampler_m
 		st->rec_head = k + 1;
 	}
 	if (!st->rec_t0) return;
+	/* The summary's sums, from readings with a frame rate (a pause has none) */
+	if (s->fps > 0 && s->target_fps > 0) {
+		st->sum_n++;
+		st->sum_fps += s->fps;
+		st->sum_target += s->target_fps;
+		if (s->mode != 0 || s->fps >= s->target_fps * 0.97) st->sum_full++;
+		if (s->late > 0) st->sum_late += (unsigned)s->late;
+		if (s->core_ms > 0) st->sum_core += s->core_ms;
+		if (s->cpu_pct >= 0) st->sum_cpu += s->cpu_pct;
+		if (s->frame_max_ms > st->max_frame) st->max_frame = s->frame_max_ms;
+	}
+	if (s->cpu_c > st->max_cpu_c) st->max_cpu_c = s->cpu_c;
+	if (s->gpu_c > st->max_gpu_c) st->max_gpu_c = s->gpu_c;
+	if (s->cpu_top_mhz > st->cpu_top) st->cpu_top = s->cpu_top_mhz;
+	/* Draw from the battery only: while charging, the reading is the charge */
+	if (s->charging) st->charged = 1;
+	else if (s->bat_mw >= 0) { st->sum_mw += s->bat_mw; st->sum_mw_n++; }
+	if (s->bat_pct >= 0) { if (st->bat_first < 0) st->bat_first = s->bat_pct; st->bat_last = s->bat_pct; }
+	st->rec_secs = (double)(st->t_us - st->rec_t0) / 1e6;
 	fprintf(st->sys, "%.1f,%.2f,%.3f,%.2f,%.2f,%.2f,%.2f,%d,%d,%d,%d,%d,%d,%d,%d,%d,"
 	                 "%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%.3f,%.3f\n",
 	        (double)(st->t_us - st->rec_t0) / 1000.0, s->fps, s->target_fps,
