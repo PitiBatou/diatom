@@ -15,7 +15,7 @@
 
 #include "cheevos.h"
 #include "diatom.h"
-#include "rikugame_disc.h"   /* RikuGame: the drive light */
+#include "rikugame_disc.h"   /* RikuGame: the drive light and disc control */
 
 #define MASK(x) ((x) & 0xffff)   /* experimental commands carry 0x10000 */
 
@@ -266,6 +266,16 @@ static bool env_cb(unsigned cmd, void *data)
 		return true;
 	}
 
+	/* RikuGame: a game on several discs (src/rikugame_disc.h) */
+	case MASK(RETRO_ENVIRONMENT_GET_DISK_CONTROL_INTERFACE_VERSION):
+		if (data) *(unsigned *)data = 1;
+		return true;
+	case MASK(RETRO_ENVIRONMENT_SET_DISK_CONTROL_INTERFACE):
+		rg_disc_control(data, false);
+		return true;
+	case MASK(RETRO_ENVIRONMENT_SET_DISK_CONTROL_EXT_INTERFACE):
+		rg_disc_control(data, true);
+		return true;
 	/* RikuGame: a core's lights; LED 1, its drive, is the port's disc mark */
 	case MASK(RETRO_ENVIRONMENT_GET_LED_INTERFACE):
 		if (data) ((struct retro_led_interface *)data)->set_led_state = rg_disc_led;
@@ -812,6 +822,7 @@ void diatom_env_bind(diatom_core *c, diatom_policy *p, diatom_port_caps *caps)
 	/* Bind the option table BEFORE set_environment: a core declares its
 	 * options from inside that call, and they must land in its own table. */
 	diatom_options_bind(c);
+	rg_disc_bind(c);   /* RikuGame: its disc control, kept as its options are */
 
 	c->set_environment(env_cb);
 	c->set_video_refresh(cb_video);

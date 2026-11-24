@@ -17,6 +17,7 @@
 
 #include "cheevos.h"
 #include "diatom.h"
+#include "rikugame_disc.h"   /* RikuGame: the disc a game starts on */
 
 static bool bind_sym(void *h, void *slot, const char *name)
 {
@@ -240,6 +241,8 @@ bool diatom_core_start(diatom_core *c, const char *rom_path)
 		fprintf(stderr, "diatom: retro_init %-25s %6.1f ms\n",
 		        dbg_base(c->path), dbg_now_ms() - t0);
 	}
+
+	rg_disc_before_load();   /* RikuGame: the disc it starts on */
 
 	/* A core that declared SET_SUPPORT_NO_GAME expects NULL, not a path. */
 	if (!rom_path) {

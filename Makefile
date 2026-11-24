@@ -147,7 +147,7 @@ $(BUILD)/%.o: %.c
 # backend exists. Cheap to check, so check it.
 # Mechanical checks, each guarding a rule that decays the moment nothing fails
 # when it is broken: check-seam has held since day one for exactly that reason.
-check: check-seam check-cheevos check-proto check-port check-stateplane check-rewind check-hotkeys check-perf check-disc check-options check-protosend check-padrules check-shared
+check: check-seam check-cheevos check-proto check-port check-stateplane check-rewind check-hotkeys check-perf check-disc check-discs check-options check-protosend check-padrules check-shared
 
 # RikuGame: every check, none skipped. `check` stays instant and offline,
 # running the integration tests against a desktop build only if one is
@@ -245,6 +245,14 @@ check-perf:
 
 # RikuGame: the disc mark's shapes stay in their square (port/arcs_disc.h);
 # a picture of both in $(BUILD)
+# RikuGame: a game's discs (src/rikugame_disc.h) against a made-up core
+.PHONY: check-discs
+check-discs:
+	@mkdir -p $(BUILD)
+	@$(CC) -std=gnu11 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -Isrc -Iinclude \
+	    -o $(BUILD)/discs-test test/discs_test.c src/rikugame_disc.c
+	@$(BUILD)/discs-test
+
 .PHONY: check-disc
 check-disc:
 	@mkdir -p $(BUILD)

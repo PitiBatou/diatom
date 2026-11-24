@@ -202,6 +202,9 @@ static void parse_line(char *line, diatom_msg *out)
 	else if (!strcmp(field, "PREMAP"))     out->kind = DIATOM_MSG_PREMAP;
 	else if (!strcmp(field, "LOWBATTERY"))    out->kind = DIATOM_MSG_LOWBATTERY;
 	else if (!strcmp(field, "SETLOWBATTERY")) out->kind = DIATOM_MSG_SETLOWBATTERY;
+	/* RikuGame: a game's discs */
+	else if (!strcmp(field, "DISC"))    out->kind = DIATOM_MSG_DISC;
+	else if (!strcmp(field, "SETDISC")) out->kind = DIATOM_MSG_SETDISC;
 	else {
 		log_(DIATOM_LOG_WARN, "proto: ignoring unknown verb '%s'", field);
 		out->kind = DIATOM_MSG_NONE;

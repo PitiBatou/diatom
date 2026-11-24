@@ -92,6 +92,19 @@ each choice. RIKUGAME.md maps where we differ from upstream; RECORDS.md
   ms; built on the next frame, they stalled the paced loop until its catch-up
   overflowed the audio (2026-11-11).
 
+## Games on several discs
+
+- **A disc chosen, then a second of play with the tray open** before it
+  closes (Bap, 2026-11-25). A swap done in one step while the game is paused
+  gives it no frame with the tray open, so a game waiting for "open the lid"
+  might not see a change. Yabanjin's `set_image_index` also wants the tray
+  open first.
+- **The disc a game starts on comes from the launcher** (`set_initial_image`,
+  as RetroArch does): Yabanjin's and PCSX ReARMed's states don't say which
+  disc was in, so a disc-2 state resumed with disc 1 in reads the wrong disc.
+- **Kept a core**, as cores stay loaded: a core declares the interface once,
+  at `retro_init`, and the next game on another core must not reach it.
+
 ## Rewind
 
 - **One capture per host turn, even in fast forward.** Each save cost Snes9x

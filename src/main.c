@@ -27,7 +27,7 @@
 #include "rikugame_ntsc.h"    /* RikuGame: the NTSC look */
 #include "rewind.h"   /* RikuGame: rewind */
 #include "rikugame_hotkeys.h"   /* RikuGame: Select's hotkeys */
-#include "rikugame_disc.h"      /* RikuGame: the drive light */
+#include "rikugame_disc.h"      /* RikuGame: the drive light and disc control */
 
 /* --- the frame the core last handed us ----------------------------------- */
 static void       *g_frame;
@@ -1187,6 +1187,9 @@ static bool state_plane_msg(const diatom_msg *m)
 	case DIATOM_MSG_SETMUTE:  mute_set(m);       return true;
 	case DIATOM_MSG_QUIET:    quiet_emit();      return true;
 	case DIATOM_MSG_SETQUIET: quiet_set(m);      return true;
+	/* RikuGame: a game's discs (src/rikugame_disc.h) */
+	case DIATOM_MSG_DISC:    rg_disc_emit(); return true;
+	case DIATOM_MSG_SETDISC: rg_disc_set(m->index, m->path); return true;
 	case DIATOM_MSG_LOWBATTERY:    low_battery_emit(); return true;
 	case DIATOM_MSG_SETLOWBATTERY: low_battery_set(m); return true;
 	case DIATOM_MSG_CHANNELS:    channels_emit();  return true;
@@ -1392,6 +1395,7 @@ static int run_session_inner(const diatom_session *sn)
 	if (sn->state_load && !diatom_state_load(g_core, sn->state_load))
 		printf("diatom: no usable state at %s; starting the game normally\n",
 		       sn->state_load);
+	rg_disc_started();   /* RikuGame: DISCS, for a game on several discs */
 
 	/* Standalone's install. Socket mode did this in terminate_init before it
 	 * ever listened, and re-doing it here is idempotent; standalone has no
@@ -1804,6 +1808,7 @@ static int run_session_inner(const diatom_session *sn)
 		 * (src/rikugame_hotkeys.h), so MENU holds R1 back no more */
 		chord_hold = 0;
 		rg_hotkeys_frame(buttons, diatom_port_now_us(), &hk);
+		rg_disc_tick(diatom_port_now_us());   /* RikuGame: a tray opened for a new disc */
 
 		/* The single writer. Every reason to hide a button from the core is
 		 * composed here, so no reason can clear another. */

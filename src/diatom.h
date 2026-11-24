@@ -185,6 +185,9 @@ typedef enum {
 	DIATOM_MSG_PREMAP,     /* the launcher has drawn: map the cores now */
 	DIATOM_MSG_LOWBATTERY,   /* report whether the low-battery disc is shown */
 	DIATOM_MSG_SETLOWBATTERY,/* show it over the game, or not: `on`, `blink` */
+	/* RikuGame: a game's discs, src/rikugame_disc.h */
+	DIATOM_MSG_DISC,         /* report how many and which is in */
+	DIATOM_MSG_SETDISC,      /* put disc `index` in, or start the next game on it (`path`) */
 	/* The launcher went away - or was displaced by a newer one, which means
 	 * the same thing. The game keeps running. */
 	DIATOM_MSG_HANGUP

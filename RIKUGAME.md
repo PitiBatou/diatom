@@ -183,6 +183,30 @@ says how many times the drive lit.
   sides differing) and draws a turn of the disc and the card's four labels
   (`build/<port>/disc.ppm`).
 
+## Games on several discs
+
+libretro's disk control interface, the old one and the extended one (version
+1), kept for each core as its options are, since cores stay loaded. Once a
+game runs on more than one disc (an .m3u) diatom says `DISCS` (count, the
+disc in, its path); `SETDISC index=` during a game opens the tray, puts that
+disc in, and closes the tray after a second of play (`RG_DISC_TRAY_US`),
+long enough for the game to see it open. `SETDISC` between games, with the
+disc's `path=`, is the disc the next game starts on (`set_initial_image`),
+for a game resumed from a state made on a later disc. `DISC` asks for
+`DISCS` again; a game on one disc is `DISCS count=0`. TortOS chooses (its
+Disc row) and remembers the disc last in.
+
+- **Ours:** `src/rikugame_disc.[ch]` (with the lights).
+- **Hooks:** `GET_DISK_CONTROL_INTERFACE_VERSION`, `SET_DISK_CONTROL_INTERFACE`
+  and `SET_DISK_CONTROL_EXT_INTERFACE` in `src/env.c`, and `rg_disc_bind` in
+  `diatom_env_bind`; `rg_disc_before_load` between `retro_init` and the load
+  in `src/core.c`; `rg_disc_started` after the save and state, `rg_disc_tick`
+  each turn, `DISC` and `SETDISC` in `state_plane_msg` and `rg_disc_reset` at
+  the end, in `src/main.c`; the two verbs in `src/proto.c` and `src/diatom.h`.
+- **Checks:** `make check-discs` (`test/discs_test.c`: the starting disc, a
+  swap, the tray closing after a second of play and not before, one
+  interface a core, the old interface).
+
 ## Rewind
 
 Held on Select+L1 (Hotkeys). While it runs, the game runs backwards, muted.
