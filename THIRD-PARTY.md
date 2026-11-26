@@ -70,6 +70,7 @@ ReARMed and Yabanjin.
   kernels of its own, made from his blitters: the same sums of his tables'
   entries, his clamp and his RGB565 packing, four and eight pixels at a
   time. His files are not changed for it; `make check-ntsc` compares the two.
+  A work based on his blitters, the file is under the LGPL 2.1 or later too.
 
 ## Libraries it links
 

@@ -1,5 +1,9 @@
+/* SPDX-License-Identifier: LGPL-2.1-or-later */
 /* An NTSC look for PicoDrive, Beetle SuperGrafx, PCSX ReARMed and
  * Yabanjin. See src/rikugame_ntsc.h.
+ *
+ * A work based on blargg's blitters, so under their licence, the GNU Lesser
+ * General Public License 2.1 or later (vendor/blargg/LICENSE.txt).
  *
  * The filter is Shay Green's (blargg's) md_ntsc and snes_ntsc (vendor/blargg,
  * LGPL 2.1): his code makes the tables, and the kernels here draw from them
