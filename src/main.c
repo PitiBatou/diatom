@@ -453,8 +453,11 @@ void diatom_on_video(const void *data, unsigned w, unsigned h, size_t pitch)
 	size_t need;
 
 	if (!data) return;          /* dupe: keep the previous frame */
-	/* RikuGame: the NTSC look, for cores without one (src/rikugame_ntsc.h) */
-	rg_ntsc_frame(&data, &w, &h, &pitch, g_policy.pixfmt == DIATOM_PIX_RGB565);
+	/* RikuGame: the NTSC look, for cores without one, drawn straight into
+	 * g_frame (src/rikugame_ntsc.h) */
+	if (rg_ntsc_frame(&g_frame, &g_frame_cap, data, &w, &h, &pitch,
+	                  g_policy.pixfmt == DIATOM_PIX_RGB565))
+		data = NULL;
 	need = pitch * h;
 	if (need > g_frame_cap) {
 		void *p = realloc(g_frame, need);
@@ -462,7 +465,7 @@ void diatom_on_video(const void *data, unsigned w, unsigned h, size_t pitch)
 		g_frame = p;
 		g_frame_cap = need;
 	}
-	memcpy(g_frame, data, need);
+	if (data) memcpy(g_frame, data, need);   /* RikuGame: a filtered frame is there already */
 	g_frame_w = (int)w;
 	g_frame_h = (int)h;
 	g_frame_pitch = pitch;

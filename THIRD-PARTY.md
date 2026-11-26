@@ -52,7 +52,8 @@ so the frontend can be exercised with no third-party binary present.
 ## blargg's NTSC filters (`vendor/blargg/`)
 
 `md_ntsc`, `sms_ntsc` and `snes_ntsc` by Shay Green (blargg), http://www.slack.net/~ant/:
-the NTSC look `src/rikugame_ntsc.c` gives PicoDrive and Beetle SuperGrafx.
+the NTSC look `src/rikugame_ntsc.c` gives PicoDrive, Beetle SuperGrafx, PCSX
+ReARMed and Yabanjin.
 
 - **GNU Lesser General Public License 2.1** (or later), full text in
   `vendor/blargg/LICENSE.txt`. Kept as their own files, compiled on their own.
@@ -62,6 +63,10 @@ the NTSC look `src/rikugame_ntsc.c` gives PicoDrive and Beetle SuperGrafx.
   (https://github.com/libretro/Genesis-Plus-GX, `core/ntsc/`, at `43b8d34`), as
   EkeEke modified them; their blitters changed again here to read RGB565 pixels
   and write the row they are given. Each changed file says so at its top.
+- `src/rikugame_ntsc.c` draws `md_ntsc`'s and `snes_ntsc`'s frames with
+  kernels of its own, made from his blitters: the same sums of his tables'
+  entries, his clamp and his RGB565 packing, four and eight pixels at a
+  time. His files are not changed for it; `make check-ntsc` compares the two.
 
 ## Libraries it links
 

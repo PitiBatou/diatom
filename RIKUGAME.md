@@ -312,16 +312,30 @@ SuperGrafx it uses `snes_ntsc`: exact in the 256-wide mode (the same
 5.37 MHz pixel clock), an approximation in 352 and 512, as Mesen2's is. The
 PlayStation and Saturn span both clocks, so each width takes the nearer:
 `snes_ntsc` at 256, `md_ntsc` from 289 to 400 (320, 352, 368; exact at
-320); their hi-res modes (512 to 704) stay unfiltered, as the hi-res filter
-costs several times a 320-wide frame's.
+320); their hi-res modes (512 to 704) stay unfiltered, as a 704x480 frame
+costs four times a 320-wide one's.
+
+blargg's code makes the tables; the frame is drawn by kernels of our own for
+`md_ntsc` and `snes_ntsc` (`md_row`, `snes_row`, `snes_row_hires`), which
+give his blitters' pixels bit for bit at a third of their cost. They keep
+his tables as 32-bit entries in the order the kernels read them, sum them
+four output pixels at a time (GCC vector types: NEON on the devices, SSE on
+a PC), and draw straight into the frame diatom keeps. `sms_ntsc` draws with
+his blitter.
 
 The launcher sends `rikugame_ntsc=composite|svideo|rgb|monochrome`. The
 tables are made at load and when the signal changes, never on a game frame:
 `snes_ntsc`'s take 50 ms, enough to stall the paced loop.
 
-- **Ours:** `src/rikugame_ntsc.[ch]`.
-- **Hooks:** `diatom_on_video` and the core's name at load and at the
-  game's end (`src/main.c`); `diatom_options_set` (`src/options.c`).
+- **Ours:** `src/rikugame_ntsc.[ch]`; `test/ntsc_test.c`, `test/ntsc_ref.h`
+  (his blitters, called as diatom called them), `test/ntsc_frames.h`.
+- **Hooks:** `diatom_on_video`, which leaves a filtered frame uncopied, and
+  the core's name at load and at the game's end (`src/main.c`);
+  `diatom_options_set` (`src/options.c`); `check-ntsc` (`Makefile`).
+- **Checks:** `make check-ntsc` draws every family, signal and width with
+  his blitters and with the kernels (noise, every colour at every place in a
+  chunk, two-colour patterns, a made-up game screen) and compares each
+  pixel, under AddressSanitizer.
 
 ## Zips and resident cores
 

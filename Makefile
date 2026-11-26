@@ -147,7 +147,7 @@ $(BUILD)/%.o: %.c
 # backend exists. Cheap to check, so check it.
 # Mechanical checks, each guarding a rule that decays the moment nothing fails
 # when it is broken: check-seam has held since day one for exactly that reason.
-check: check-seam check-cheevos check-proto check-port check-stateplane check-rewind check-hotkeys check-perf check-disc check-discs check-options check-protosend check-padrules check-shared
+check: check-seam check-cheevos check-proto check-port check-stateplane check-rewind check-hotkeys check-perf check-disc check-discs check-options check-protosend check-padrules check-shared check-ntsc
 
 # RikuGame: every check, none skipped. `check` stays instant and offline,
 # running the integration tests against a desktop build only if one is
@@ -212,6 +212,17 @@ check-options:
 	@$(CC) -std=gnu11 -Wall -Wextra -O2 -Iinclude -Isrc -Ivendor/rcheevos/include \
 	      -o $(BUILD)/options-test test/options_test.c src/options.c
 	@./$(BUILD)/options-test
+
+# RikuGame: the NTSC look's kernels draw what blargg's blitters draw, bit for
+# bit (src/rikugame_ntsc.c against vendor/blargg, test/ntsc_ref.h); offline.
+# Under AddressSanitizer, for a read past a row or a write past the frame. The
+# look's own lines, one for each table made, are shown only if it fails.
+.PHONY: check-ntsc
+check-ntsc:
+	@mkdir -p $(BUILD)
+	@$(CC) -std=gnu11 -Wall -Wextra -O2 -g -fsanitize=address -Isrc \
+	      -o $(BUILD)/ntsc-test test/ntsc_test.c src/rikugame_ntsc.c $(NTSC_SRC) -lm
+	@./$(BUILD)/ntsc-test 2>$(BUILD)/ntsc-test.log || { cat $(BUILD)/ntsc-test.log; exit 1; }
 
 # RikuGame: rewind's codec, both ways, offline (src/rewind.h)
 .PHONY: check-rewind

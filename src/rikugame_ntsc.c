@@ -1,5 +1,21 @@
 /* An NTSC look for PicoDrive, Beetle SuperGrafx, PCSX ReARMed and
- * Yabanjin. See src/rikugame_ntsc.h. */
+ * Yabanjin. See src/rikugame_ntsc.h.
+ *
+ * The filter is Shay Green's (blargg's) md_ntsc and snes_ntsc (vendor/blargg,
+ * LGPL 2.1): his code makes the tables, and the kernels here draw from them
+ * what his blitters draw, bit for bit (make check-ntsc), four pixels at a
+ * time.
+ *
+ * His blitter sums, for each output pixel, one table entry from each of the
+ * last 6 to 12 input pixels. Seen from the input side, a pixel adds a run of
+ * consecutive entries (14 for snes_ntsc, 16 for md_ntsc) to as many
+ * consecutive output pixels. So the kernels keep the unfinished output
+ * pixels as a running sum in vectors, add each input pixel's run with four
+ * or five vector loads, and clamp and pack the finished ones together. The
+ * entries are kept as 32 bits (his `unsigned long` is 64 on a 64-bit ARM,
+ * with nothing his blitters read above bit 31), in run order, with zeros
+ * around a run where a load reaches past it. */
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -17,15 +33,29 @@
  * Saturn); each width takes the filter whose clock it is closest to */
 enum { NONE, MEGA, PCE, WIDE };
 
+/* Four pixels' sums. GCC's vector types: NEON on the ARC-S, SSE on a PC. */
+typedef uint32_t v4 __attribute__((vector_size(16)));
+typedef uint16_t h4 __attribute__((vector_size(8)));
+typedef uint16_t h8 __attribute__((vector_size(16)));
+
+/* md_ntsc, a colour's entries: the 16 an even pixel adds, then the 16 an odd
+ * one adds two pixels further right, with two zeros on each side */
+enum { MD_EVEN = 0, MD_ODD = 16, MD_STRIDE = 36, MD_COLOURS = md_ntsc_palette_size };
+
+/* snes_ntsc, a colour's entries at one burst phase: its three runs of 14,
+ * with zeros around each for the loads that start up to 3 entries before a
+ * run or end up to 3 past it */
+enum { SN_A = 1, SN_B = 18, SN_C = 35, SN_STRIDE = 52, SN_BURSTS = snes_ntsc_burst_count,
+       SN_COLOURS = snes_ntsc_palette_size, SN_RUN = 14 };
+
 static int  g_signal = -1;         /* -1 off, else an index in the setups below */
 static int  g_family = NONE;
 static bool g_ready;               /* the tables made for g_signal */
 static unsigned g_phase;
 
-static md_ntsc_t   *g_md;
-static sms_ntsc_t  *g_sms;
-static snes_ntsc_t *g_snes;
-static unsigned short *g_out;
+static sms_ntsc_t *g_sms;
+static uint32_t   *g_md;           /* MD_COLOURS x MD_STRIDE */
+static uint32_t   *g_snes;         /* SN_COLOURS x SN_BURSTS x SN_STRIDE */
 
 static const char *const SIGNALS[] = { "composite", "svideo", "rgb", "monochrome" };
 
@@ -66,26 +96,68 @@ void rg_ntsc_stop(void)
 	g_family = NONE;
 }
 
+/* md_ntsc's table in our order. His entry holds the even pixel's run in
+ * [0..15] and the odd pixel's in [16..31]. */
+static bool make_md(const md_ntsc_setup_t *setup)
+{
+	md_ntsc_t *his = calloc(1, sizeof *his);
+	int c, i;
+
+	if (!g_md) g_md = malloc((size_t)MD_COLOURS * MD_STRIDE * sizeof *g_md);
+	if (!his || !g_md) { free(his); return false; }
+	md_ntsc_init(his, setup);
+	memset(g_md, 0, (size_t)MD_COLOURS * MD_STRIDE * sizeof *g_md);
+	for (c = 0; c < MD_COLOURS; c++) {
+		uint32_t *t = g_md + c * MD_STRIDE;
+
+		for (i = 0; i < 16; i++) {
+			t[MD_EVEN + i] = (uint32_t)his->table[c][i];
+			t[MD_ODD + 2 + i] = (uint32_t)his->table[c][16 + i];
+		}
+	}
+	free(his);
+	return true;
+}
+
+/* snes_ntsc's table in our order. His entry holds, for each burst phase, the
+ * three runs end to end. */
+static bool make_snes(const snes_ntsc_setup_t *setup)
+{
+	snes_ntsc_t *his = calloc(1, sizeof *his);
+	size_t size = (size_t)SN_COLOURS * SN_BURSTS * SN_STRIDE * sizeof *g_snes;
+	int c, b, i;
+
+	if (!g_snes) g_snes = malloc(size);
+	if (!his || !g_snes) { free(his); return false; }
+	snes_ntsc_init(his, setup);
+	memset(g_snes, 0, size);
+	for (c = 0; c < SN_COLOURS; c++)
+		for (b = 0; b < SN_BURSTS; b++) {
+			const snes_ntsc_rgb_t *k = his->table[c] + b * snes_ntsc_burst_size;
+			uint32_t *t = g_snes + ((size_t)c * SN_BURSTS + b) * SN_STRIDE;
+
+			for (i = 0; i < SN_RUN; i++) {
+				t[SN_A + i] = (uint32_t)k[i];
+				t[SN_B + i] = (uint32_t)k[SN_RUN + i];
+				t[SN_C + i] = (uint32_t)k[2 * SN_RUN + i];
+			}
+		}
+	free(his);
+	return true;
+}
+
 static bool make_tables(void)
 {
 	static const md_ntsc_setup_t *md[]     = { &md_ntsc_composite, &md_ntsc_svideo, &md_ntsc_rgb, &md_ntsc_monochrome };
 	static const sms_ntsc_setup_t *sms[]   = { &sms_ntsc_composite, &sms_ntsc_svideo, &sms_ntsc_rgb, &sms_ntsc_monochrome };
 	static const snes_ntsc_setup_t *snes[] = { &snes_ntsc_composite, &snes_ntsc_svideo, &snes_ntsc_rgb, &snes_ntsc_monochrome };
 
-	if (!g_out && !(g_out = malloc((size_t)OUT_W * OUT_H * sizeof *g_out))) return false;
 	if (g_family == MEGA) {
-		if (!g_md && !(g_md = calloc(1, sizeof *g_md))) return false;
 		if (!g_sms && !(g_sms = calloc(1, sizeof *g_sms))) return false;
-		md_ntsc_init(g_md, md[g_signal]);
 		sms_ntsc_init(g_sms, sms[g_signal]);
-	} else {
-		if (!g_snes && !(g_snes = calloc(1, sizeof *g_snes))) return false;
-		snes_ntsc_init(g_snes, snes[g_signal]);
-		if (g_family == WIDE) {
-			if (!g_md && !(g_md = calloc(1, sizeof *g_md))) return false;
-			md_ntsc_init(g_md, md[g_signal]);
-		}
 	}
+	if (g_family != PCE && !make_md(md[g_signal])) return false;
+	if (g_family != MEGA && !make_snes(snes[g_signal])) return false;
 	fprintf(stderr, "diatom: NTSC look %s for %s\n", SIGNALS[g_signal],
 	        g_family == MEGA ? "PicoDrive" : g_family == PCE ? "Beetle SuperGrafx"
 	        : "PCSX ReARMed or Yabanjin");
@@ -93,50 +165,265 @@ static bool make_tables(void)
 	return true;
 }
 
-void rg_ntsc_frame(const void **data, unsigned *w, unsigned *h, size_t *pitch, bool rgb565)
+static inline v4 ld(const uint32_t *p)
 {
-	const unsigned short *in = *data;
+	v4 v;
+
+	memcpy(&v, p, sizeof v);
+	return v;
+}
+
+/* blargg's clamp (MD_NTSC_CLAMP_, SNES_NTSC_CLAMP_), four sums at once.
+ * shift: 1 where the sum is of half as many entries, snes_ntsc's lo-res. */
+static inline __attribute__((always_inline)) v4 clamp(v4 io, int shift)
+{
+	const uint32_t builder = (1u << 21) | (1 << 11) | (1 << 1);
+	v4 sub = (io >> (9 - shift)) & (builder * 3 / 2);
+	v4 limit = builder * 0x101 - sub;
+
+	io |= limit;
+	limit -= sub;
+	return io & limit;
+}
+
+/* Eight sums clamped and packed as RGB565, as his MD_NTSC_RGB_OUT_ and
+ * SNES_NTSC_RGB_OUT_ pack one. The sum has red's five bits from bit 24,
+ * green's six from 13 and blue's five from 4 (one lower with shift): the
+ * shift by 13 leaves red in its place and green at bit 0. */
+static inline __attribute__((always_inline)) h8 pack(v4 lo, v4 hi, int shift)
+{
+	h8 rg, b;
+
+	lo = clamp(lo, shift);
+	hi = clamp(hi, shift);
+	rg = __builtin_shufflevector(__builtin_convertvector(lo >> (13 - shift), h4),
+	                             __builtin_convertvector(hi >> (13 - shift), h4),
+	                             0, 1, 2, 3, 4, 5, 6, 7);
+	b = __builtin_shufflevector(__builtin_convertvector(lo >> (4 - shift), h4),
+	                            __builtin_convertvector(hi >> (4 - shift), h4),
+	                            0, 1, 2, 3, 4, 5, 6, 7);
+	return (rg & 0xF800) | ((rg << 5) & 0x07E0) | (b & 0x001F);
+}
+
+/* Where each of a row's n pixels has its entries in a table, in bytes, by
+ * blargg's index for an RGB565 pixel (MD_NTSC_RGB16: 3 bits a channel, blue
+ * highest; SNES_NTSC_RGB16: 4 bits of red and blue and 5 of green, red
+ * highest). Worked out for the whole row first, eight pixels at a time, so
+ * that the kernel's loop only loads them. */
+#define MD_INDEX(p)   ((((p) << 4) & 0x1C0) | (((p) >> 5) & 0x038) | ((p) >> 13))
+#define SNES_INDEX(p) ((((p) >> 1) & 0x000F) | (((p) >> 2) & 0x01F0) | (((p) >> 3) & 0x1E00))
+#define OFFSETS(name, INDEX, bytes) \
+static void name(uint32_t *off, const uint16_t *in, unsigned n) \
+{ \
+	unsigned i = 0; \
+\
+	for (; i + 8 <= n; i += 8) { \
+		h8 p; \
+		v4 lo, hi; \
+\
+		memcpy(&p, in + i, sizeof p); \
+		p = INDEX(p); \
+		lo = __builtin_convertvector(__builtin_shufflevector(p, p, 0, 1, 2, 3), v4) * (bytes); \
+		hi = __builtin_convertvector(__builtin_shufflevector(p, p, 4, 5, 6, 7), v4) * (bytes); \
+		memcpy(off + i, &lo, sizeof lo); \
+		memcpy(off + i + 4, &hi, sizeof hi); \
+	} \
+	for (; i < n; i++) { \
+		unsigned p = in[i]; \
+\
+		off[i] = INDEX(p) * (bytes); \
+	} \
+}
+OFFSETS(md_offsets, MD_INDEX, MD_STRIDE * sizeof(uint32_t))
+OFFSETS(snes_offsets, SNES_INDEX, SN_BURSTS * SN_STRIDE * sizeof(uint32_t))
+
+/* The entries at a pixel's offset, from entry `first` */
+static inline const uint32_t *at(const uint32_t *t, uint32_t off, int first)
+{
+	return (const uint32_t *)((const char *)(t + first) + off);
+}
+
+/* One row as md_ntsc_blit draws it: 8 pixels out for 4 in, iw / 4 * 8 in
+ * all. Its pixels come in pairs: the even one adds its 16 entries from the
+ * pair's first output pixel, the odd one from the third. The row is black
+ * (entry 0) before its first pixel and after its last, and blargg's starts
+ * one pixel into a group of four: 8 pixels left of the picture, the row's
+ * first three among them, add to it and draw nothing themselves. */
+static void md_row(const uint32_t *t, const uint16_t *in, unsigned iw, uint16_t *out)
+{
+	uint32_t off[OUT_W / 2 + 16];  /* a row no wider than OUT_W has half as many pixels in */
+	unsigned n = iw / 4 * 4, i;
+	v4 a0 = { 0 }, a1 = { 0 }, a2 = { 0 }, a3 = { 0 }, lo, hi;
+	h8 px;
+
+	memset(off, 0, 5 * sizeof *off);
+	md_offsets(off + 5, in, n);
+	memset(off + 5 + n, 0, 3 * sizeof *off);
+
+#define MD_PAIR(done, i) do { \
+	const uint32_t *e_ = at(t, off[i], MD_EVEN), *o_ = at(t, off[(i) + 1], MD_ODD); \
+	done = a0 + ld(e_) + ld(o_); \
+	a0 = a1 + ld(e_ + 4) + ld(o_ + 4); \
+	a1 = a2 + ld(e_ + 8) + ld(o_ + 8); \
+	a2 = a3 + ld(e_ + 12) + ld(o_ + 12); \
+	a3 = ld(o_ + 16); \
+} while (0)
+
+	for (i = 0; i < 8; i += 2) MD_PAIR(lo, i);
+	for (; i < n + 8; i += 4, out += 8) {
+		MD_PAIR(lo, i);
+		MD_PAIR(hi, i + 2);
+		px = pack(lo, hi, 0);
+		memcpy(out, &px, sizeof px);
+	}
+#undef MD_PAIR
+}
+
+/* The sums left for the next snes_ntsc chunk: lanes 7 and up, moved down to
+ * lane 0 */
+#define SN_NEXT(v1, v2, v3, v4_) do { \
+	a0 = __builtin_shufflevector(v1, v2, 3, 4, 5, 6); \
+	a1 = __builtin_shufflevector(v2, v3, 3, 4, 5, 6); \
+	a2 = __builtin_shufflevector(v3, v4_, 3, 4, 5, 6); \
+} while (0)
+
+/* A chunk's 7 pixels, the sums in lo and hi's first three lanes. Eight are
+ * stored where the next chunk overwrites the eighth; the row's last chunk
+ * stores its 7 alone. */
+#define SN_PUT(out, lo, hi, shift, last) do { \
+	h8 px_ = pack(lo, hi, shift); \
+	memcpy(out, &px_, (last) ? 7 * sizeof *(out) : sizeof px_); \
+} while (0)
+
+/* One row as snes_ntsc_blit draws it: 7 pixels out for 3 in. A chunk's
+ * pixels add their runs of 14 from its output pixels 0, 2 and 4. t: the
+ * table at the row's burst phase. The row is black before its first pixel
+ * and after its last, and its first pixel is the last of a chunk: two
+ * chunks left of the picture add to it and draw nothing themselves. */
+static void snes_row(const uint32_t *t, const uint16_t *in, unsigned iw, uint16_t *out)
+{
+	uint32_t off[OUT_W / 2 + 16];  /* 3 pixels in for 7 out */
+	unsigned n = (iw - 1) / 3 * 3 + 1, i;
+	v4 a0 = { 0 }, a1 = { 0 }, a2 = { 0 }, v0, v1, v2, v3, v4_;
+
+	memset(off, 0, 5 * sizeof *off);
+	snes_offsets(off + 5, in, n);
+	memset(off + 5 + n, 0, 3 * sizeof *off);
+
+#define SN_CHUNK(i) do { \
+	const uint32_t *k0_ = at(t, off[i], SN_A), *k1_ = at(t, off[(i) + 1], SN_B - 2), \
+	               *k2_ = at(t, off[(i) + 2], SN_C); \
+	v0 = a0 + ld(k0_) + ld(k1_); \
+	v1 = a1 + ld(k0_ + 4) + ld(k1_ + 4) + ld(k2_); \
+	v2 = a2 + ld(k0_ + 8) + ld(k1_ + 8) + ld(k2_ + 4); \
+	v3 = ld(k0_ + 12) + ld(k1_ + 12) + ld(k2_ + 8); \
+	v4_ = ld(k2_ + 12); \
+	SN_NEXT(v1, v2, v3, v4_); \
+} while (0)
+
+	SN_CHUNK(0);
+	SN_CHUNK(3);
+	for (i = 6; i < n + 5; i += 3, out += 7) {
+		SN_CHUNK(i);
+		SN_PUT(out, v0, v1, 1, false);
+	}
+	SN_CHUNK(i);
+	SN_PUT(out, v0, v1, 1, true);
+#undef SN_CHUNK
+}
+
+/* One row as snes_ntsc_blit_hires draws it: 7 pixels out for 6 in, each
+ * pixel adding its run from the output pixel of its place in the chunk, the
+ * first two from the first run of 14, the next two from the second. The
+ * row's first two pixels are the last two of a chunk. */
+static void snes_row_hires(const uint32_t *t, const uint16_t *in, unsigned iw, uint16_t *out)
+{
+	uint32_t off[OUT_W + 32];      /* 6 pixels in for 7 out */
+	unsigned n = (iw - 2) / 6 * 6 + 2, i;
+	v4 a0 = { 0 }, a1 = { 0 }, a2 = { 0 }, v0, v1, v2, v3, v4_;
+
+	memset(off, 0, 10 * sizeof *off);
+	snes_offsets(off + 10, in, n);
+	memset(off + 10 + n, 0, 6 * sizeof *off);
+
+#define SN_CHUNK(i) do { \
+	const uint32_t *k0_ = at(t, off[i], SN_A), *k1_ = at(t, off[(i) + 1], SN_A - 1), \
+	               *k2_ = at(t, off[(i) + 2], SN_B - 2), *k3_ = at(t, off[(i) + 3], SN_B - 3), \
+	               *k4_ = at(t, off[(i) + 4], SN_C), *k5_ = at(t, off[(i) + 5], SN_C - 1); \
+	v0 = a0 + ld(k0_) + ld(k1_) + ld(k2_) + ld(k3_); \
+	v1 = a1 + ld(k0_ + 4) + ld(k1_ + 4) + ld(k2_ + 4) + ld(k3_ + 4) + ld(k4_) + ld(k5_); \
+	v2 = a2 + ld(k0_ + 8) + ld(k1_ + 8) + ld(k2_ + 8) + ld(k3_ + 8) + ld(k4_ + 4) + ld(k5_ + 4); \
+	v3 = ld(k0_ + 12) + ld(k1_ + 12) + ld(k2_ + 12) + ld(k3_ + 12) + ld(k4_ + 8) + ld(k5_ + 8); \
+	v4_ = ld(k3_ + 16) + ld(k4_ + 12) + ld(k5_ + 12); \
+	SN_NEXT(v1, v2, v3, v4_); \
+} while (0)
+
+	SN_CHUNK(0);
+	SN_CHUNK(6);
+	for (i = 12; i < n + 10; i += 6, out += 7) {
+		SN_CHUNK(i);
+		SN_PUT(out, v0, v1, 0, false);
+	}
+	SN_CHUNK(i);
+	SN_PUT(out, v0, v1, 0, true);
+#undef SN_CHUNK
+}
+
+bool rg_ntsc_frame(void **frame, size_t *cap, const void *data, unsigned *w, unsigned *h,
+                   size_t *pitch, bool rgb565)
+{
+	enum { MD, SMS, SNES, SNES_HIRES } filter;
+	const uint16_t *in = data;
+	uint16_t *out;
 	unsigned ow, y, iw = *w, ih = *h;
 	long row = (long)(*pitch / 2);
+	size_t need;
 
-	if (g_signal < 0 || g_family == NONE || !rgb565 || ih > OUT_H || iw < 16) return;
-	if (!g_ready && !make_tables()) return;
+	if (g_signal < 0 || g_family == NONE || !rgb565 || ih > OUT_H || iw < 16) return false;
+	if (!g_ready && !make_tables()) return false;
 	if (g_family == MEGA) {
 		/* As Genesis Plus GX: the 320-wide mode (H40) md_ntsc, 256 sms_ntsc */
-		if (iw == 320) ow = MD_NTSC_OUT_WIDTH(iw);
-		else if (iw == 256) ow = SMS_NTSC_OUT_WIDTH(iw);
-		else return;
-		if (ow > OUT_W) return;
-		for (y = 0; y < ih; y++) {
-			if (iw == 320) md_ntsc_blit(g_md, in + y * row, (int)iw, g_out + y * ow);
-			else           sms_ntsc_blit(g_sms, in + y * row, (int)iw, g_out + y * ow);
-		}
+		if (iw == 320) filter = MD;
+		else if (iw == 256) filter = SMS;
+		else return false;
 	} else if (g_family == WIDE && iw > 288 && iw <= 400) {
 		/* PlayStation 320 and 368, Saturn 320 and 352: about the Mega Drive's
 		 * H40 clock (6.7 MHz), exact at 320 */
-		ow = MD_NTSC_OUT_WIDTH(iw);
-		if (ow > OUT_W) return;
-		for (y = 0; y < ih; y++)
-			md_ntsc_blit(g_md, in + y * row, (int)iw, g_out + y * ow);
+		filter = MD;
 	} else {
 		/* 512 wide as the SNES's hi-res, as Mesen2 does; the rest as 256.
 		 * On the PlayStation and Saturn 256 (5.3 MHz) is the SNES's; their
 		 * hi-res modes (512 to 704, mostly interlaced 480 lines) stay
-		 * unfiltered: the hi-res filter costs several times a 320-wide frame's,
+		 * unfiltered: a 704x480 frame costs four times a 320-wide one's,
 		 * more than a Saturn frame can spare */
-		if (g_family == WIDE && iw > 400) return;
-		g_phase = (g_phase + 1) % 3;
-		if (iw > 400) {
-			ow = SNES_NTSC_OUT_WIDTH(iw / 2);
-			if (ow > OUT_W) return;
-			snes_ntsc_blit_hires(g_snes, in, row, (int)g_phase, (int)iw, (int)ih, g_out, (long)ow * 2);
-		} else {
-			ow = SNES_NTSC_OUT_WIDTH(iw);
-			if (ow > OUT_W) return;
-			snes_ntsc_blit(g_snes, in, row, (int)g_phase, (int)iw, (int)ih, g_out, (long)ow * 2);
-		}
+		if (g_family == WIDE && iw > 400) return false;
+		filter = iw > 400 ? SNES_HIRES : SNES;
 	}
-	*data = g_out;
+	ow = filter == MD ? MD_NTSC_OUT_WIDTH(iw) : filter == SMS ? SMS_NTSC_OUT_WIDTH(iw)
+	   : filter == SNES ? SNES_NTSC_OUT_WIDTH(iw) : SNES_NTSC_OUT_WIDTH(iw / 2);
+	if (ow > OUT_W) return false;
+	need = (size_t)ow * ih * sizeof *out;
+	if (need > *cap) {
+		void *p = realloc(*frame, need);
+
+		if (!p) return false;
+		*frame = p;
+		*cap = need;
+	}
+	out = *frame;
+	if (filter == SNES || filter == SNES_HIRES) g_phase = (g_phase + 1) % 3;
+	for (y = 0; y < ih; y++, in += row, out += ow) {
+		const uint32_t *t = g_snes + (g_phase + y) % SN_BURSTS * SN_STRIDE;
+
+		if (filter == MD) {
+			md_row(g_md, in, iw, out);
+			/* A width of 4n + 3 has 8 more pixels than md_ntsc draws */
+			if (ow > iw / 4 * 8) memset(out + iw / 4 * 8, 0, (ow - iw / 4 * 8) * sizeof *out);
+		} else if (filter == SMS) sms_ntsc_blit(g_sms, in, (int)iw, out);
+		else if (filter == SNES) snes_row(t, in, iw, out);
+		else snes_row_hires(t, in, iw, out);
+	}
 	*w = ow;
-	*pitch = (size_t)ow * 2;
+	*pitch = (size_t)ow * sizeof *out;
+	return true;
 }

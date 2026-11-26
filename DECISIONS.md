@@ -86,11 +86,60 @@ each choice. RIKUGAME.md maps where we differ from upstream; RECORDS.md
   Metroid's Select changes the weapon). 250 ms, or any other button, makes it
   the game's, so a held Select and Select+Start still work.
 
-## NTSC look (32X, PC Engine)
+## NTSC look (32X, PC Engine, PlayStation, Saturn)
 
 - **Tables are built while the game is paused.** snes_ntsc's take about 50
   ms; built on the next frame, they stalled the paced loop until its catch-up
   overflowed the audio (2026-11-11).
+- **Kernels of our own, for the cost** (2026-11-26). The filter runs inside
+  the core's `retro_run`, so its time is the frame's. All of it was blargg's
+  inner loop: for each output pixel 8 scalar loads (12 in hi-res) from
+  tables of 64-bit entries, a scalar clamp and a scalar pack, about 33
+  instructions. His sum, turned around, has each input pixel add a run of
+  14 or 16 consecutive entries to consecutive output pixels, so a running
+  sum in vectors does it with 9 vector loads for 4 pixels (md_ntsc), and the
+  clamp and pack go 8 at a time; the pixels' table offsets are worked out
+  for the whole row first, 8 at a time. aarch64 instructions a frame
+  (gcc 15.2 `-O2 -mcpu=cortex-a55`, counted under qemu-user, composite, a
+  game-like frame), his blitters then the kernels:
+
+  | Frame | Filter | blargg's | Kernels | |
+  |---|---|---|---|---|
+  | 320x224 | md_ntsc | 4.73 M | 1.39 M | 3.4x |
+  | 320x240 | md_ntsc | 5.07 M | 1.49 M | 3.4x |
+  | 352x240 | md_ntsc | 5.58 M | 1.64 M | 3.4x |
+  | 368x240 | md_ntsc | 5.83 M | 1.71 M | 3.4x |
+  | 256x224 | snes_ntsc | 3.85 M | 1.36 M | 2.8x |
+  | 512x224 | snes_ntsc, hi-res | 6.02 M | 2.05 M | 2.9x |
+  | 704x480 | snes_ntsc, hi-res | 17.71 M | 6.01 M | 2.9x |
+
+  Not timed on the device when written: `test/ntsc_bench.c` is for that.
+- **32-bit table entries.** His `unsigned long` is 64 bits on aarch64, and
+  his blitters read nothing above bit 31 (the sums wrap the same way and the
+  clamp and pack look no higher), so the tables are repacked: md_ntsc's 128
+  KB to 74 KB, snes_ntsc's 8 MB to 5.1 MB. Cachegrind's model of a 32 KB L1
+  and a 512 KB last level, on noise, the worst case: L1 misses a 320x224
+  frame 176 k to 91 k, last-level misses a 256x224 frame 142 k to 101 k. On
+  a game-like frame the tables stay in the cache either way and the misses
+  left are the frame's own bytes.
+- **Vector types, not NEON intrinsics.** The same source is NEON on the
+  devices and SSE on a PC, so `make check-ntsc` on the PC tests the code the
+  device runs; the aarch64 build passed the same test under qemu-user. NEON's
+  own narrowing and shift-and-insert would pack 8 pixels in about 4
+  instructions fewer of some 70, not worth a second path the PC cannot test.
+- **Drawn straight into the kept frame.** The filtered frame went to a
+  buffer of the look's own and was then copied whole (287 KB at 320x224);
+  it is drawn where diatom keeps it.
+- **On the emulation thread still.** A worker would need a core to itself,
+  and Yabanjin's threads (three band workers, VDP1, sound) already fill the
+  four.
+- **The PlayStation's and Saturn's hi-res modes stay unfiltered.** With the
+  kernels a 704x480 frame costs 6.0 M instructions, a little more than a
+  320x240 one cost with blargg's blitters (5.1 M) and four times what it
+  costs now; hi-res is also where the Saturn core has the least time to
+  spare.
+- **sms_ntsc keeps blargg's blitter:** only PicoDrive's 256-wide mode uses
+  it.
 
 ## Games on several discs
 

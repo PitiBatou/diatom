@@ -14,7 +14,11 @@
  * rikugame_ntsc=disabled|composite|svideo|rgb|monochrome, which
  * diatom_options_set hands here (src/options.c, hook). Hooks in src/main.c:
  * the core's name as it loads, each frame in diatom_on_video, and the end of
- * a game. */
+ * a game.
+ *
+ * blargg's code makes the tables. The frame is drawn by kernels of our own,
+ * which give his blitters' pixels bit for bit (make check-ntsc) at a third
+ * of their cost; sms_ntsc alone still draws with his. */
 #ifndef RIKUGAME_NTSC_H
 #define RIKUGAME_NTSC_H
 
@@ -23,8 +27,11 @@
 
 bool rg_ntsc_option(const char *key, const char *value);
 void rg_ntsc_core(const char *library_name);
-/* The frame in RGB565, w x h; on return, the filtered one if filtered. */
-void rg_ntsc_frame(const void **data, unsigned *w, unsigned *h, size_t *pitch, bool rgb565);
+/* The frame in RGB565, w x h. Filtered, it is drawn straight into *frame,
+ * grown through *cap as realloc grows it, with its new width and pitch in *w
+ * and *pitch. False for a frame the look leaves alone, with nothing changed. */
+bool rg_ntsc_frame(void **frame, size_t *cap, const void *data, unsigned *w, unsigned *h,
+                   size_t *pitch, bool rgb565);
 void rg_ntsc_stop(void);
 
 #endif
