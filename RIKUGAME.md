@@ -328,14 +328,17 @@ tables are made at load and when the signal changes, never on a game frame:
 `snes_ntsc`'s take 50 ms, enough to stall the paced loop.
 
 - **Ours:** `src/rikugame_ntsc.[ch]`; `test/ntsc_test.c`, `test/ntsc_ref.h`
-  (his blitters, called as diatom called them), `test/ntsc_frames.h`.
+  (his blitters, called as diatom called them), `test/ntsc_frames.h`,
+  `test/ntsc_bench.c`.
 - **Hooks:** `diatom_on_video`, which leaves a filtered frame uncopied, and
   the core's name at load and at the game's end (`src/main.c`);
-  `diatom_options_set` (`src/options.c`); `check-ntsc` (`Makefile`).
+  `diatom_options_set` (`src/options.c`); `check-ntsc` and
+  `$(BUILD)/ntsc-bench` (`Makefile`).
 - **Checks:** `make check-ntsc` draws every family, signal and width with
   his blitters and with the kernels (noise, every colour at every place in a
   chunk, two-colour patterns, a made-up game screen) and compares each
-  pixel, under AddressSanitizer.
+  pixel, under AddressSanitizer. `make PORT=arcs build/arcs/ntsc-bench`
+  builds the benchmark that times both on the device.
 
 ## Zips and resident cores
 

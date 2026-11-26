@@ -224,6 +224,13 @@ check-ntsc:
 	      -o $(BUILD)/ntsc-test test/ntsc_test.c src/rikugame_ntsc.c $(NTSC_SRC) -lm
 	@./$(BUILD)/ntsc-test 2>$(BUILD)/ntsc-test.log || { cat $(BUILD)/ntsc-test.log; exit 1; }
 
+# RikuGame: what the look costs a frame, blargg's blitters against the
+# kernels, in ns (test/ntsc_bench.c). Not a check: built by name, with the
+# flags of the objects it times, for the device with its compiler as CC and a
+# BUILD of its own.
+$(BUILD)/ntsc-bench: $(BUILD)/test/ntsc_bench.o $(BUILD)/src/rikugame_ntsc.o $(NTSC_OBJ)
+	$(CC) -o $@ $^ -lm
+
 # RikuGame: rewind's codec, both ways, offline (src/rewind.h)
 .PHONY: check-rewind
 check-rewind:
