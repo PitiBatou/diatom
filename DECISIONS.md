@@ -140,6 +140,29 @@ each choice. RIKUGAME.md maps where we differ from upstream; RECORDS.md
   spare.
 - **sms_ntsc keeps blargg's blitter:** only PicoDrive's 256-wide mode uses
   it.
+- **md_ntsc with every 15-bit colour** (Bap saw bands on Sexy Parodius'
+  Konami logo, Saturn and PlayStation, 2026-11-26). blargg's md_ntsc looks a
+  pixel up by the top 3 bits of each channel, the Mega Drive's 512 colours:
+  the consoles' 32 greys, each as a flat field, came out as 8 (green 0 0 0 0
+  7 7 7 7 15 15 15 15 24 ...), with every signal, from his blitters and the
+  kernels alike. The logo's frame from Yabanjin has 248 colours, 58 after
+  that index. Not the RGB565 output: a flat 15-bit colour fits it exactly.
+  `md_ntsc_init_rgb15` makes his table for all 32768 colours (4.7 MB in our
+  order, 8.4 MB more while it is made, about half of snes_ntsc's time to
+  make); the kernel's loop is the same (1.46 M instructions at 320x240).
+  What it costs is the cache: cachegrind's model (32 KB L1, 512 KB last
+  level), last-level misses a 320x240 frame, 512 colours then 15-bit: the
+  logo 0 and 1.6 k; a game's title screen 30 and 94; ramps through 4800
+  colours, shaded polygons at their worst, 2.2 k and 18.5 k; noise 4 k and
+  135 k. Not timed on the device when written (`ntsc-bench fill=shaded`).
+  If shaded scenes cost too much there, the same sums from two small tables
+  (red with green's high bits, green's low bits with blue, 55 KB in all)
+  would cost about 1.1 M instructions more a frame whatever the picture, and
+  could differ from his by a last bit, the two halves being rounded apart.
+- **snes_ntsc keeps blargg's 13 bits** (4 of red and blue, 5 of green): a
+  table of every 15-bit colour at its three burst phases would be 20 MB. The
+  PlayStation's and Saturn's 256-wide modes are rare, and the PC Engine is a
+  9-bit machine.
 
 ## Games on several discs
 

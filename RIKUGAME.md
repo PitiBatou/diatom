@@ -317,7 +317,11 @@ costs four times a 320-wide one's.
 
 blargg's code makes the tables; the frame is drawn by kernels of our own for
 `md_ntsc` and `snes_ntsc` (`md_row`, `snes_row`, `snes_row_hires`), which
-give his blitters' pixels bit for bit at a third of their cost. They keep
+give his blitters' pixels bit for bit at a third of their cost. `md_ntsc`'s
+table has an entry for every 15-bit colour (`md_ntsc_init_rgb15`), so a 32X,
+a PlayStation or a Saturn keeps its 32 levels a channel; his own table has
+the Mega Drive's 512 colours, 8 levels a channel. `snes_ntsc` keeps his 4
+bits of red and blue and 5 of green. They keep
 his tables as 32-bit entries in the order the kernels read them, sum them
 four output pixels at a time (GCC vector types: NEON on the devices, SSE on
 a PC), and draw straight into the frame diatom keeps. `sms_ntsc` draws with
@@ -330,14 +334,17 @@ tables are made at load and when the signal changes, never on a game frame:
 - **Ours:** `src/rikugame_ntsc.[ch]`; `test/ntsc_test.c`, `test/ntsc_ref.h`
   (his blitters, called as diatom called them), `test/ntsc_frames.h`,
   `test/ntsc_bench.c`.
-- **Hooks:** `diatom_on_video`, which leaves a filtered frame uncopied, and
+- **Hooks:** `md_ntsc_init_rgb15`, added to `vendor/blargg/md_ntsc.[ch]`;
+  `diatom_on_video`, which leaves a filtered frame uncopied, and
   the core's name at load and at the game's end (`src/main.c`);
   `diatom_options_set` (`src/options.c`); `check-ntsc` and
   `$(BUILD)/ntsc-bench` (`Makefile`).
 - **Checks:** `make check-ntsc` draws every family, signal and width with
   his blitters and with the kernels (noise, every colour at every place in a
-  chunk, two-colour patterns, a made-up game screen) and compares each
-  pixel, under AddressSanitizer. `make PORT=arcs build/arcs/ntsc-bench`
+  chunk, two-colour patterns, shaded ramps, a made-up game screen) and
+  compares each pixel, under AddressSanitizer; his `md_ntsc` blitter is run
+  there on the 15-bit table, whose entries for black, white and the six
+  colours between are checked against his own table's. `make PORT=arcs build/arcs/ntsc-bench`
   builds the benchmark that times both on the device.
 
 ## Zips and resident cores

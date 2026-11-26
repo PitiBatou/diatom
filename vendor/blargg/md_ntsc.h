@@ -2,6 +2,7 @@
 
 /* Modified for RikuGame's diatom (2026-11-10): blit signature: RGB565 input, the output row passed in */
 
+/* Modified for RikuGame's diatom (2026-11-26): md_ntsc_init_rgb15 declared */
 /* md_ntsc 0.1.2 */
 #ifndef MD_NTSC_H
 #define MD_NTSC_H
@@ -46,6 +47,11 @@ enum { md_ntsc_palette_size = 512 };
 md_ntsc_t object. Can pass NULL for either parameter. */
 typedef struct md_ntsc_t md_ntsc_t;
 void md_ntsc_init( md_ntsc_t* ntsc, md_ntsc_setup_t const* setup );
+
+/* RikuGame's diatom: as md_ntsc_init, for a table of md_ntsc_rgb15_size
+entries of md_ntsc_entry_size each, one for each 15-bit colour, red highest. */
+enum { md_ntsc_rgb15_size = 32768 };
+void md_ntsc_init_rgb15( unsigned long* table, md_ntsc_setup_t const* setup );
 
 /* Filters one row of pixels. Input pixel format is set by MD_NTSC_IN_FORMAT
 and output RGB depth is set by MD_NTSC_OUT_DEPTH. Both default to 16-bit RGB.

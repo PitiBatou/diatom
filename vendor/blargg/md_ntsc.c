@@ -2,6 +2,7 @@
 
 /* Modified for RikuGame's diatom (2026-11-10): the blitter takes RGB565 pixels and the output row, in place of Genesis Plus GX's palette indices and screen */
 
+/* Modified for RikuGame's diatom (2026-11-26): md_ntsc_init_rgb15 added, a table for each 15-bit colour */
 /* Modified for use with Genesis Plus GX -- EkeEke */
 
 #include <stddef.h>
@@ -84,6 +85,38 @@ void md_ntsc_init( md_ntsc_t* ntsc, md_ntsc_setup_t const* setup )
       gen_kernel( &impl, y, i, q, ntsc->table [entry] );
       correct_errors( rgb, ntsc->table [entry] );
     }
+  }
+}
+
+/* RikuGame's diatom: md_ntsc_init with an entry for each 15-bit colour, red
+highest (r << 10 | g << 5 | b), in place of the Mega Drive's 512. The levels
+go through the same gamma, contrast and brightness as md_ntsc_init's 8. */
+void md_ntsc_init_rgb15( md_ntsc_rgb_t* table, md_ntsc_setup_t const* setup )
+{
+  int entry, level;
+  init_t impl;
+  float to_float [32];
+  if ( !setup )
+    setup = &md_ntsc_composite;
+  init( &impl, setup );
+
+  for ( level = 0; level < 32; level++ )
+    to_float [level] = (float) pow( level * (1.0f / 31), 1.1333f - (float) setup->gamma * 0.5f ) *
+        impl.contrast + impl.brightness;
+
+  for ( entry = 0; entry < md_ntsc_rgb15_size; entry++ )
+  {
+    float rr = to_float [entry >> 10 & 0x1F];
+    float gg = to_float [entry >>  5 & 0x1F];
+    float bb = to_float [entry       & 0x1F];
+
+    float y, i, q = RGB_TO_YIQ( rr, gg, bb, y, i );
+
+    int r, g, b = YIQ_TO_RGB( y, i, q, impl.to_rgb, int, r, g );
+    md_ntsc_rgb_t rgb = PACK_RGB( r, g, b );
+
+    gen_kernel( &impl, y, i, q, table + entry * md_ntsc_entry_size );
+    correct_errors( rgb, table + entry * md_ntsc_entry_size );
   }
 }
 

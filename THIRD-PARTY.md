@@ -62,7 +62,10 @@ ReARMed and Yabanjin.
 - `md_ntsc` and `sms_ntsc` from Genesis Plus GX
   (https://github.com/libretro/Genesis-Plus-GX, `core/ntsc/`, at `43b8d34`), as
   EkeEke modified them; their blitters changed again here to read RGB565 pixels
-  and write the row they are given. Each changed file says so at its top.
+  and write the row they are given, and `md_ntsc_init_rgb15` added to
+  `md_ntsc.c` and `.h`: his `md_ntsc_init` for a table of every 15-bit
+  colour, in place of the Mega Drive's 512. Each changed file says so at its
+  top.
 - `src/rikugame_ntsc.c` draws `md_ntsc`'s and `snes_ntsc`'s frames with
   kernels of its own, made from his blitters: the same sums of his tables'
   entries, his clamp and his RGB565 packing, four and eight pixels at a

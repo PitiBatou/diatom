@@ -4,7 +4,8 @@
  * The filter is Shay Green's (blargg's) md_ntsc and snes_ntsc (vendor/blargg,
  * LGPL 2.1): his code makes the tables, and the kernels here draw from them
  * what his blitters draw, bit for bit (make check-ntsc), four pixels at a
- * time.
+ * time. md_ntsc's table has every 15-bit colour, where his has the Mega
+ * Drive's 512.
  *
  * His blitter sums, for each output pixel, one table entry from each of the
  * last 6 to 12 input pixels. Seen from the input side, a pixel adds a run of
@@ -39,8 +40,11 @@ typedef uint16_t h4 __attribute__((vector_size(8)));
 typedef uint16_t h8 __attribute__((vector_size(16)));
 
 /* md_ntsc, a colour's entries: the 16 an even pixel adds, then the 16 an odd
- * one adds two pixels further right, with two zeros on each side */
-enum { MD_EVEN = 0, MD_ODD = 16, MD_STRIDE = 36, MD_COLOURS = md_ntsc_palette_size };
+ * one adds two pixels further right, with two zeros on each side. A table
+ * entry for each 15-bit colour: his own table has the Mega Drive's 512, 8
+ * levels a channel, which shows a PlayStation's, a Saturn's or a 32X's 32
+ * levels in bands. */
+enum { MD_EVEN = 0, MD_ODD = 16, MD_STRIDE = 36, MD_COLOURS = md_ntsc_rgb15_size };
 
 /* snes_ntsc, a colour's entries at one burst phase: its three runs of 14,
  * with zeros around each for the loads that start up to 3 entries before a
@@ -100,19 +104,20 @@ void rg_ntsc_stop(void)
  * [0..15] and the odd pixel's in [16..31]. */
 static bool make_md(const md_ntsc_setup_t *setup)
 {
-	md_ntsc_t *his = calloc(1, sizeof *his);
+	md_ntsc_rgb_t *his = malloc((size_t)MD_COLOURS * md_ntsc_entry_size * sizeof *his);
 	int c, i;
 
 	if (!g_md) g_md = malloc((size_t)MD_COLOURS * MD_STRIDE * sizeof *g_md);
 	if (!his || !g_md) { free(his); return false; }
-	md_ntsc_init(his, setup);
+	md_ntsc_init_rgb15(his, setup);
 	memset(g_md, 0, (size_t)MD_COLOURS * MD_STRIDE * sizeof *g_md);
 	for (c = 0; c < MD_COLOURS; c++) {
-		uint32_t *t = g_md + c * MD_STRIDE;
+		const md_ntsc_rgb_t *k = his + (size_t)c * md_ntsc_entry_size;
+		uint32_t *t = g_md + (size_t)c * MD_STRIDE;
 
 		for (i = 0; i < 16; i++) {
-			t[MD_EVEN + i] = (uint32_t)his->table[c][i];
-			t[MD_ODD + 2 + i] = (uint32_t)his->table[c][16 + i];
+			t[MD_EVEN + i] = (uint32_t)k[i];
+			t[MD_ODD + 2 + i] = (uint32_t)k[16 + i];
 		}
 	}
 	free(his);
@@ -206,11 +211,11 @@ static inline __attribute__((always_inline)) h8 pack(v4 lo, v4 hi, int shift)
 }
 
 /* Where each of a row's n pixels has its entries in a table, in bytes, by
- * blargg's index for an RGB565 pixel (MD_NTSC_RGB16: 3 bits a channel, blue
- * highest; SNES_NTSC_RGB16: 4 bits of red and blue and 5 of green, red
- * highest). Worked out for the whole row first, eight pixels at a time, so
+ * the tables' index for an RGB565 pixel (md_ntsc_init_rgb15's: 5 bits a
+ * channel, red highest; SNES_NTSC_RGB16: 4 bits of red and blue and 5 of
+ * green, red highest). Worked out for the whole row first, eight pixels at a time, so
  * that the kernel's loop only loads them. */
-#define MD_INDEX(p)   ((((p) << 4) & 0x1C0) | (((p) >> 5) & 0x038) | ((p) >> 13))
+#define MD_INDEX(p)   ((((p) >> 1) & 0x7FE0) | ((p) & 0x001F))
 #define SNES_INDEX(p) ((((p) >> 1) & 0x000F) | (((p) >> 2) & 0x01F0) | (((p) >> 3) & 0x1E00))
 #define OFFSETS(name, INDEX, bytes) \
 static void name(uint32_t *off, const uint16_t *in, unsigned n) \

@@ -2,13 +2,14 @@
  * (old, and old+copy with the copy into the kept frame that followed) against
  * src/rikugame_ntsc.c's kernels (new), each on the same frames.
  *
- *   ntsc-bench [iters=N] [which=old|oldcopy|new|all] [fill=game|noise]
+ *   ntsc-bench [iters=N] [which=old|oldcopy|new|all] [fill=game|shaded|noise]
  *              [signal=composite|svideo|rgb|monochrome] [size=WxH]...
  *
  * Without a size, the PlayStation's and Saturn's modes, then 512x224 and
  * 704x480 through the PC Engine's path, the one that filters hi-res; a size
  * given is the Saturn's up to 400 wide (family=pce for the PC Engine's).
- * Each line ends with a checksum of the frames drawn, and all three of a
+ * fill=shaded has some 5000 colours a frame and fill=noise nearly all 32768,
+ * for what the tables cost the cache. Each line ends with a checksum of the frames drawn, and all three of a
  * size agree. For an instruction counter, which=old or which=new at two
  * values of iters gives one frame's cost by the difference. */
 #include <stdio.h>
@@ -59,7 +60,8 @@ static uint32_t run(int mode, int family, unsigned w, unsigned h, int iters, int
 	for (f = 0; f < FRAMES; f++) {
 		in[f] = realloc(in[f], (size_t)row * h * 2);
 		if (!in[f] || !out) abort();
-		if (noise) frames_noise(in[f], w, h, row);
+		if (noise == 1) frames_noise(in[f], w, h, row);
+		else if (noise == 2) frames_shaded(in[f], w, h, row, (unsigned)f * 16);
 		else       frames_game(in[f], w, h, row, 100 + (unsigned)f * 3);
 	}
 	ref_phase = phase;
@@ -119,6 +121,7 @@ int main(int argc, char **argv)
 		else if (!strcmp(a, "which=new")) which = 2;
 		else if (!strcmp(a, "which=all")) which = 3;
 		else if (!strcmp(a, "fill=noise")) noise = 1;
+		else if (!strcmp(a, "fill=shaded")) noise = 2;
 		else if (!strcmp(a, "fill=game")) noise = 0;
 		else if (!strcmp(a, "family=pce")) family = REF_PCE;
 		else if (!strcmp(a, "family=wide")) family = REF_WIDE;
@@ -142,7 +145,8 @@ int main(int argc, char **argv)
 	if (iters < 1) iters = 1;
 	if (which != 2) ref_tables(signal);
 	if (which >= 2) rg_ntsc_option("rikugame_ntsc", SIGNALS[signal]);
-	printf("signal %s, %s frames, %d iterations\n", SIGNALS[signal], noise ? "noise" : "game", iters);
+	printf("signal %s, %s frames, %d iterations\n", SIGNALS[signal],
+	       noise == 1 ? "noise" : noise == 2 ? "shaded" : "game", iters);
 	for (i = 0; i < nsizes; i++) {
 		int fam = family > 0 && sizes[i].w <= 400 ? family : sizes[i].family;
 		uint32_t sums[3] = { 0 };

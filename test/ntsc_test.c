@@ -106,6 +106,27 @@ static void patterns(unsigned w, unsigned h)
 			}
 }
 
+/* The 15-bit table's entries for black, white and the six colours between
+ * with every channel off or full are blargg's own for them: the two tables'
+ * levels meet there. */
+static void corners(void)
+{
+	static const md_ntsc_setup_t *md[] = { &md_ntsc_composite, &md_ntsc_svideo, &md_ntsc_rgb, &md_ntsc_monochrome };
+	static md_ntsc_t his;
+	int c;
+
+	md_ntsc_init(&his, md[g_signal]);
+	for (c = 0; c < 8; c++) {
+		int his_entry = (c & 4 ? 7 << 6 : 0) | (c & 2 ? 7 << 3 : 0) | (c & 1 ? 7 : 0);    /* blue, green, red */
+		int entry = (c & 1 ? 31 << 10 : 0) | (c & 2 ? 31 << 5 : 0) | (c & 4 ? 31 : 0);     /* red, green, blue */
+
+		if (!memcmp(his.table[his_entry], ref_md + entry * md_ntsc_entry_size, sizeof his.table[0])) continue;
+		printf("FAIL %s: the 15-bit table's entry %04x is not md_ntsc's %03x\n", SIGNALS[g_signal],
+		       entry, his_entry);
+		g_failed++;
+	}
+}
+
 int main(void)
 {
 	/* The modes the consoles have */
@@ -124,6 +145,7 @@ int main(void)
 	if (!g_in || !g_want) abort();
 	for (g_signal = 0; g_signal < 4; g_signal++) {
 		ref_tables(g_signal);
+		corners();
 		for (g_family = REF_MEGA; g_family <= REF_WIDE; g_family++) {
 			rg_ntsc_stop();        /* so that the tables are made once, by the option */
 			rg_ntsc_core(CORES[g_family]);
@@ -133,6 +155,8 @@ int main(void)
 				compare("noise", SIZES[i].w, SIZES[i].h);
 				frames_game(g_in, SIZES[i].w, SIZES[i].h, MAX_W + PAD, i * 37);
 				compare("game screen", SIZES[i].w, SIZES[i].h);
+				frames_shaded(g_in, SIZES[i].w, SIZES[i].h, MAX_W + PAD, i);
+				compare("shaded ramps", SIZES[i].w, SIZES[i].h);
 			}
 			for (i = 0; i < sizeof SWEEPS / sizeof SWEEPS[0]; i++)
 				for (k = 0; k < 12; k++) {

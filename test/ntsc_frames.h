@@ -1,6 +1,6 @@
-/* Frames for the NTSC look's test and benchmark: noise, and a made-up game
- * screen with what a console draws (a sky in bands, dithered tiles, outlined
- * sprites, one-pixel text). */
+/* Frames for the NTSC look's test and benchmark: noise, shaded ramps, and a
+ * made-up game screen with what a console draws (a sky in bands, dithered
+ * tiles, outlined sprites, one-pixel text). */
 #ifndef NTSC_FRAMES_H
 #define NTSC_FRAMES_H
 
@@ -44,6 +44,17 @@ static inline void frames_pattern(uint16_t *p, unsigned w, unsigned h, long row,
 			p[y * row + x] = kind == 1 ? (x & 1 ? a : b)
 			               : kind == 2 ? ((x ^ y) & 1 ? a : b)
 			               : kind == 3 ? (y & 1 ? a : b) : a;
+}
+
+/* Shaded polygons at their worst: smooth ramps through some 5000 of the
+ * 32768 colours, each with its own table entry. */
+static inline void frames_shaded(uint16_t *p, unsigned w, unsigned h, long row, unsigned t)
+{
+	unsigned x, y;
+
+	for (y = 0; y < h; y++)
+		for (x = 0; x < w; x++)
+			p[y * row + x] = frames_rgb(x * 31 / (w - 1), y * 31 / (h - 1), (x * 3 + y * 5 + t) / 16);
 }
 
 /* The game screen, t frames into a scroll. */

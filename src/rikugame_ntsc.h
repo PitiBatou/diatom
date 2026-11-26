@@ -18,7 +18,11 @@
  *
  * blargg's code makes the tables. The frame is drawn by kernels of our own,
  * which give his blitters' pixels bit for bit (make check-ntsc) at a third
- * of their cost; sms_ntsc alone still draws with his. */
+ * of their cost; sms_ntsc alone still draws with his. md_ntsc's table is
+ * made for every 15-bit colour (md_ntsc_init_rgb15, our addition to his
+ * file): his 512, the Mega Drive's own, leave 8 levels a channel of the 32 a
+ * 32X, a PlayStation or a Saturn has. snes_ntsc keeps his 4 bits of red and
+ * blue and 5 of green. */
 #ifndef RIKUGAME_NTSC_H
 #define RIKUGAME_NTSC_H
 
