@@ -40,11 +40,13 @@ typedef uint16_t h4 __attribute__((vector_size(8)));
 typedef uint16_t h8 __attribute__((vector_size(16)));
 
 /* md_ntsc, a colour's entries: the 16 an even pixel adds, then the 16 an odd
- * one adds two pixels further right, with two zeros on each side. A table
- * entry for each 15-bit colour: his own table has the Mega Drive's 512, 8
- * levels a channel, which shows a PlayStation's, a Saturn's or a 32X's 32
- * levels in bands. */
-enum { MD_EVEN = 0, MD_ODD = 16, MD_STRIDE = 36, MD_COLOURS = md_ntsc_rgb15_size };
+ * one adds, each a cache line of 64 bytes, so a pixel reads one line. A
+ * table entry for each 15-bit colour: his own table has the Mega Drive's
+ * 512, 8 levels a channel, which shows a PlayStation's, a Saturn's or a
+ * 32X's 32 levels in bands. The table is 4.2 MB and a frame of shaded
+ * polygons takes its entries from all over it, so each pixel's line is
+ * asked for MD_AHEAD pixels before the kernel reads it. */
+enum { MD_EVEN = 0, MD_ODD = 16, MD_STRIDE = 32, MD_COLOURS = md_ntsc_rgb15_size, MD_AHEAD = 32 };
 
 /* snes_ntsc, a colour's entries at one burst phase: its three runs of 14,
  * with zeros around each for the loads that start up to 3 entries before a
@@ -107,18 +109,14 @@ static bool make_md(const md_ntsc_setup_t *setup)
 	md_ntsc_rgb_t *his = malloc((size_t)MD_COLOURS * md_ntsc_entry_size * sizeof *his);
 	int c, i;
 
-	if (!g_md) g_md = malloc((size_t)MD_COLOURS * MD_STRIDE * sizeof *g_md);
+	if (!g_md) g_md = aligned_alloc(64, (size_t)MD_COLOURS * MD_STRIDE * sizeof *g_md);
 	if (!his || !g_md) { free(his); return false; }
 	md_ntsc_init_rgb15(his, setup);
-	memset(g_md, 0, (size_t)MD_COLOURS * MD_STRIDE * sizeof *g_md);
 	for (c = 0; c < MD_COLOURS; c++) {
 		const md_ntsc_rgb_t *k = his + (size_t)c * md_ntsc_entry_size;
 		uint32_t *t = g_md + (size_t)c * MD_STRIDE;
 
-		for (i = 0; i < 16; i++) {
-			t[MD_EVEN + i] = (uint32_t)k[i];
-			t[MD_ODD + 2 + i] = (uint32_t)k[16 + i];
-		}
+		for (i = 0; i < MD_STRIDE; i++) t[i] = (uint32_t)k[i];
 	}
 	free(his);
 	return true;
@@ -253,34 +251,54 @@ static inline const uint32_t *at(const uint32_t *t, uint32_t off, int first)
  * pair's first output pixel, the odd one from the third. The row is black
  * (entry 0) before its first pixel and after its last, and blargg's starts
  * one pixel into a group of four: 8 pixels left of the picture, the row's
- * first three among them, add to it and draw nothing themselves. */
+ * first three among them, add to it and draw nothing themselves. The row's
+ * first lines of the table are asked for together at its start, the rest
+ * MD_AHEAD pixels before their turn. */
 static void md_row(const uint32_t *t, const uint16_t *in, unsigned iw, uint16_t *out)
 {
-	uint32_t off[OUT_W / 2 + 16];  /* a row no wider than OUT_W has half as many pixels in */
+	/* A row no wider than OUT_W has half as many pixels in */
+	uint32_t off[OUT_W / 2 + 16 + MD_AHEAD];
 	unsigned n = iw / 4 * 4, i;
-	v4 a0 = { 0 }, a1 = { 0 }, a2 = { 0 }, a3 = { 0 }, lo, hi;
+	/* The unfinished pixels: what the even pixels have added, from the
+	 * pair's first output pixel, and the odd ones, from its third */
+	v4 a0 = { 0 }, a1 = { 0 }, a2 = { 0 }, b0 = { 0 }, b1 = { 0 }, b2 = { 0 };
+	v4 odd = { 0 }, was, lo, hi;
 	h8 px;
 
 	memset(off, 0, 5 * sizeof *off);
 	md_offsets(off + 5, in, n);
-	memset(off + 5 + n, 0, 3 * sizeof *off);
+	memset(off + 5 + n, 0, (3 + MD_AHEAD) * sizeof *off);
 
+/* A pair's four pixels out: the even pixels' sum, and the odd ones' from the
+ * pair before (its last two) and this one (its first two) */
 #define MD_PAIR(done, i) do { \
 	const uint32_t *e_ = at(t, off[i], MD_EVEN), *o_ = at(t, off[(i) + 1], MD_ODD); \
-	done = a0 + ld(e_) + ld(o_); \
-	a0 = a1 + ld(e_ + 4) + ld(o_ + 4); \
-	a1 = a2 + ld(e_ + 8) + ld(o_ + 8); \
-	a2 = a3 + ld(e_ + 12) + ld(o_ + 12); \
-	a3 = ld(o_ + 16); \
+	was = odd; \
+	odd = b0 + ld(o_); \
+	b0 = b1 + ld(o_ + 4); \
+	b1 = b2 + ld(o_ + 8); \
+	b2 = ld(o_ + 12); \
+	done = a0 + ld(e_) + __builtin_shufflevector(was, odd, 2, 3, 4, 5); \
+	a0 = a1 + ld(e_ + 4); \
+	a1 = a2 + ld(e_ + 8); \
+	a2 = ld(e_ + 12); \
+} while (0)
+#define MD_ASK(i) do { \
+	__builtin_prefetch(at(t, off[(i) + MD_AHEAD], MD_EVEN)); \
+	__builtin_prefetch(at(t, off[(i) + MD_AHEAD + 1], MD_ODD)); \
 } while (0)
 
+	for (i = 0; i < 8 + MD_AHEAD; i += 2) MD_ASK(i - MD_AHEAD);
 	for (i = 0; i < 8; i += 2) MD_PAIR(lo, i);
 	for (; i < n + 8; i += 4, out += 8) {
+		MD_ASK(i);
+		MD_ASK(i + 2);
 		MD_PAIR(lo, i);
 		MD_PAIR(hi, i + 2);
 		px = pack(lo, hi, 0);
 		memcpy(out, &px, sizeof px);
 	}
+#undef MD_ASK
 #undef MD_PAIR
 }
 

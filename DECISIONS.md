@@ -155,10 +155,21 @@ each choice. RIKUGAME.md maps where we differ from upstream; RECORDS.md
   logo 0 and 1.6 k; a game's title screen 30 and 94; ramps through 4800
   colours, shaded polygons at their worst, 2.2 k and 18.5 k; noise 4 k and
   135 k. Not timed on the device when written (`ntsc-bench fill=shaded`).
-  If shaded scenes cost too much there, the same sums from two small tables
-  (red with green's high bits, green's low bits with blue, 55 KB in all)
-  would cost about 1.1 M instructions more a frame whatever the picture, and
-  could differ from his by a last bit, the two halves being rounded apart.
+- **The whole table's lines asked for ahead** (2026-11-26). On the ARC-S at
+  1.8 GHz the 15-bit table cost Burning Rangers' hangar (352x224, 2591
+  colours) 2.22 ms a frame against 1.01 with 512 colours, shaded ramps 2.13
+  against 0.90, noise 18.4 against 2.0; the made-up game screen the same
+  0.86. The cache model's last-level misses on the hangar, 12.4 k against
+  1.1 k, put a miss at about 107 ns: one after another, each waited for.
+  The frame itself (0.47 MB in and out) pushes the table's lines out of a
+  512 KB cache between frames, so no layout of whole entries keeps 2591
+  colours in it. The row's table offsets are known before its kernel runs,
+  so each pixel's line is prefetched 32 pixels ahead and the misses overlap;
+  and an entry is two cache lines, an even pixel's and an odd pixel's (the
+  odd pixels' sums kept apart and joined two pixels along), where it was
+  three with both read across them. 1.58 M instructions at 320x224 against
+  1.36 M. Not timed on the device when written. The pixels are the whole
+  table's, as before.
 - **snes_ntsc keeps blargg's 13 bits** (4 of red and blue, 5 of green): a
   table of every 15-bit colour at its three burst phases would be 20 MB. The
   PlayStation's and Saturn's 256-wide modes are rare, and the PC Engine is a

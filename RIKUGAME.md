@@ -320,7 +320,8 @@ blargg's code makes the tables; the frame is drawn by kernels of our own for
 give his blitters' pixels bit for bit at a third of their cost. `md_ntsc`'s
 table has an entry for every 15-bit colour (`md_ntsc_init_rgb15`), so a 32X,
 a PlayStation or a Saturn keeps its 32 levels a channel; his own table has
-the Mega Drive's 512 colours, 8 levels a channel. `snes_ntsc` keeps his 4
+the Mega Drive's 512 colours, 8 levels a channel. The table is 4.2 MB, so
+the kernel asks for each pixel's cache line 32 pixels before it reads it. `snes_ntsc` keeps his 4
 bits of red and blue and 5 of green. They keep
 his tables as 32-bit entries in the order the kernels read them, sum them
 four output pixels at a time (GCC vector types: NEON on the devices, SSE on
