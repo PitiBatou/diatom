@@ -164,12 +164,17 @@ each choice. RIKUGAME.md maps where we differ from upstream; RECORDS.md
   The frame itself (0.47 MB in and out) pushes the table's lines out of a
   512 KB cache between frames, so no layout of whole entries keeps 2591
   colours in it. The row's table offsets are known before its kernel runs,
-  so each pixel's line is prefetched 32 pixels ahead and the misses overlap;
+  so each pixel's line is prefetched 16 pixels ahead and the misses overlap;
   and an entry is two cache lines, an even pixel's and an odd pixel's (the
   odd pixels' sums kept apart and joined two pixels along), where it was
   three with both read across them. 1.58 M instructions at 320x224 against
-  1.36 M. Not timed on the device when written. The pixels are the whole
-  table's, as before.
+  1.36 M. The pixels are the whole table's, as before. On the ARC-S at
+  1.8 GHz, 16 pixels ahead (32 and 64 a little slower): the hangar 1.15 ms,
+  shaded ramps 1.05, the game screen 0.93, noise 2.18 (512 colours: 1.00,
+  0.90, 0.85, 2.00; blargg's blitter and the copy before it: 2.54, 2.31,
+  2.07, 4.36). Two small tables (red with green, then blue) were tried and
+  dropped: 1.96 ms on the hangar, 1.46 on the game screen, and a step off
+  in a channel on a third of a game's pixels.
 - **snes_ntsc keeps blargg's 13 bits** (4 of red and blue, 5 of green): a
   table of every 15-bit colour at its three burst phases would be 20 MB. The
   PlayStation's and Saturn's 256-wide modes are rare, and the PC Engine is a

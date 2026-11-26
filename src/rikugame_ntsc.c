@@ -46,7 +46,7 @@ typedef uint16_t h8 __attribute__((vector_size(16)));
  * 32X's 32 levels in bands. The table is 4.2 MB and a frame of shaded
  * polygons takes its entries from all over it, so each pixel's line is
  * asked for MD_AHEAD pixels before the kernel reads it. */
-enum { MD_EVEN = 0, MD_ODD = 16, MD_STRIDE = 32, MD_COLOURS = md_ntsc_rgb15_size, MD_AHEAD = 32 };
+enum { MD_EVEN = 0, MD_ODD = 16, MD_STRIDE = 32, MD_COLOURS = md_ntsc_rgb15_size, MD_AHEAD = 16 };
 
 /* snes_ntsc, a colour's entries at one burst phase: its three runs of 14,
  * with zeros around each for the loads that start up to 3 entries before a
