@@ -234,8 +234,13 @@ video is off. In fast forward diatom answers "video off" for frames that
 won't be shown, so those cores skip drawing them, as they do under a frame
 skip. A core that never asks is unaffected.
 
+The frame loop's turn holds an unshown frame's estimated cost to a shown
+frame's, so one stalled unshown frame can't end unshown frames for the rest
+of the game.
+
 - **Hooks:** `g_av_asked`, `g_video_on` and their reset in
-  `diatom_env_bind` (`src/env.c`).
+  `diatom_env_bind` (`src/env.c`); `unshown_est` in the frame loop's turn
+  (`src/main.c`).
 
 ## External controllers
 

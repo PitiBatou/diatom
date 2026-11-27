@@ -1616,9 +1616,16 @@ static int run_session_inner(const diatom_session *sn)
 			uint64_t s0 = diatom_port_now_us();
 			double   cost;
 
+			/* RikuGame: an unshown frame is a shown one less its drawing, so
+			 * its estimate is held to the shown one's. Its own average is fed
+			 * by unshown frames alone: one stalled frame can put it past the
+			 * budget, where no frame runs unshown to bring it back down, and
+			 * every turn from then on is one frame, 0.50x at any step. */
+			const double unshown_est = unshown_us < shown_us ? unshown_us : shown_us;
+
 			if (skips && ran + 1 < periods * g_speed &&
 			    !(sn->limit > 0 && frames + 1 >= sn->limit))
-				shown = (double)(s0 - batch_t0) + unshown_us + shown_us > budget;
+				shown = (double)(s0 - batch_t0) + unshown_est + shown_us > budget;
 			diatom_env_frame_shown(shown);
 
 			g_core->run();
