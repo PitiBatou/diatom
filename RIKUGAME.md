@@ -11,15 +11,17 @@ choice.
 ## How the branch is laid out
 
 - **The device:** `port/arcs.c` (`make PORT=arcs`), with `arcs_pads.h`,
-  `arcs_pads_rules.h` and `arcs_shared.h` beside it. It draws with GLES on
-  KMS, as the Pixel 2's port does.
+  `arcs_pads_rules.h`, `arcs_shared.h`, `arcs_perf.h` and `arcs_disc.h`
+  beside it. It draws with GLES on KMS, as the Pixel 2's port does.
 - **Our own features:** `src/rewind.c`, `src/rikugame_ntsc.c`,
   `src/rikugame_ports.c`, `src/rikugame_hotkeys.c`, `src/rikugame_disc.c` and
   `src/rikugame_replay.c`, wholly ours, each reached from upstream's code
   through a few calls.
 - **Upstream's files:** every change carries a `RikuGame` marker. Each new
-  port hook in `include/diatom_port.h` has a weak default that leaves
-  upstream's ports as they are.
+  port hook has a weak default that leaves upstream's ports as they are.
+
+Each feature below says what it does, then its files: **Ours** (wholly ours),
+**Hooks** (where upstream's files are touched) and **Checks**.
 
 ## Port hooks
 
@@ -32,10 +34,19 @@ choice.
 | `diatom_port_core_named` | writes the core's name and version to `/tmp/arcs-core` | nothing |
 | `diatom_port_input_state_ext` | external pads' buttons, player 1 | none |
 | `diatom_port_input_state_player` | players 2 to 4 | none |
+| `diatom_port_player_claimed` | whether a pad has claimed a player, for ports that start empty | false |
 | `diatom_port_level_moved` | a plug brought back an output's own volume | false |
 | `diatom_port_session_summary` | logs how frames met the screen, for benchmarks | nothing |
+| `diatom_port_perf_turn` | each turn of the frame loop, for the performance overlay | nothing |
+| `diatom_port_disc_led`, `diatom_port_disc_side` | the drive's light and the Famicom Disk System's side, for the disc mark | nothing |
 | `diatom_port_recording` | the performance recording open, for the game's input to be recorded beside it | none |
 | `diatom_port_replay`, `diatom_port_replay_result` | records a replay under its own name, its summary saying what it replayed | nothing |
+
+The hooks are declared in `include/diatom_port.h`, except
+`diatom_port_player_claimed` (`src/rikugame_ports.h`). Their weak defaults
+sit beside their callers: `src/main.c`, `src/env.c` and `src/levels.c`, or
+our own `src/rikugame_disc.c`, `src/rikugame_ports.c` and
+`src/rikugame_replay.c`.
 
 `include/diatom_port.h` also gains `DIATOM_BTN_C` and `DIATOM_BTN_Z`, the
 ARC's third column of face buttons. Unmapped, they are the RetroPad's R3 and
@@ -45,20 +56,25 @@ L3; a launcher's map puts them where a system's pad wants them.
 
 The ARC-S draws nearest, `smooth` (bilinear), or any single-pass RetroArch
 GLSL shader from the card's `.userdata/arcs/looks`, chosen by SETDISPLAY's
-`filter` as `file:<name>`. No shader is compiled in. A file's first line,
-`//look nearest` or `//look linear`, sets its sampling, and an optional
+`filter` as `file:<name>`. No shader is compiled in. A file whose first line
+is `//look linear` is sampled bilinear, any other nearest, and an optional
 `<name>.mask` gives it a texture.
 
+- **Ours:** `diatom_port_look_file` (`port/arcs.c`).
 - **Hooks:** the `file:` filter, its name and parser case (`src/main.c`,
-  `include/diatom_port.h`); `diatom_port_look_file`.
+  `include/diatom_port.h`).
+- **Checks:** none.
 
 ## Overlays
 
 A PNG with alpha drawn over the game, decoded by `vendor/stb/stb_image.h`.
 On the panel, `/tmp/arcs-bezel` gives the game's rect in panel pixels. On
 HDMI, `/tmp/arcs-bezel-hdmi` gives a 16:9 bezel over the whole output, with
-the game's window in 1920x1080 pixels, snapped to whole output pixels. All in
-`port/arcs.c`.
+the game's window in 1920x1080 pixels, snapped to whole output pixels.
+
+- **Ours:** `port/arcs.c`, `vendor/stb/stb_image.h`.
+- **Hooks:** none.
+- **Checks:** none.
 
 ## The in-game menu's backdrop
 
@@ -67,27 +83,35 @@ included, to `/tmp/arcs-pause-screen.bmp`. TortOS draws it behind its
 in-game menu. On HDMI with an overlay the capture is 16:9, and TortOS draws
 its middle behind the menu and the sides around it.
 
-- **Hooks:** `diatom_port_pause_capture`, called in `src/main.c` before
-  PREVIEW.
+- **Ours:** `diatom_port_pause_capture` (`port/arcs.c`).
+- **Hooks:** its call in `src/main.c`, before PREVIEW.
+- **Checks:** none.
 
 ## Turned games
 
 FBNeo's vertical games ask for SET_ROTATION, and the ARC-S port takes it.
-`apply_display` (`src/main.c`) places the game by its turned shape, at the
-aspect the core reports, which is already the turned game's (3:4 for a
-vertical shooter). Saved pictures are turned as the game is, their frame held
-to the inverse of that aspect (`write_preview`).
+`apply_display` places the game by its turned shape, at the aspect the core
+reports, which is already the turned game's (3:4 for a vertical shooter).
+Saved pictures are turned as the game is, their frame held to the inverse of
+that aspect.
 
+- **Ours:** `diatom_port_set_rotation` (`port/arcs.c`).
 - **Hooks:** `diatom_port_set_rotation`, asked by `src/env.c`;
-  `diatom_env_reset_rotation`, before each load (`src/core.c`).
+  `diatom_env_reset_rotation`, before each load (`src/core.c`);
+  `apply_display` and `write_preview` (`src/main.c`).
+- **Checks:** none.
 
 ## Save pictures at the shape shown
 
-`write_preview` (`src/main.c`) writes the picture at the core's reported
-aspect when the frame is more than 1.5 times off it: an NTSC filter's
-602-wide frame, SNES hi-res, PlayStation interlaced. Closer frames are
-written as upstream writes them. Not specific to the ARC-S: SNES hi-res
-games show the problem on upstream's devices too.
+`write_preview` writes the picture at the core's reported aspect when the
+frame is more than 1.5 times off it: an NTSC filter's 602-wide frame, SNES
+hi-res, PlayStation interlaced. Closer frames are written as upstream writes
+them. Not specific to the ARC-S: SNES hi-res games show the problem on
+upstream's devices too.
+
+- **Ours:** none.
+- **Hooks:** `write_preview` (`src/main.c`).
+- **Checks:** none.
 
 ## Integer on HDMI
 
@@ -97,7 +121,9 @@ on the TV. `apply_display` tells the port the mode's name, and the port takes
 Integer in the TV's pixels, inside its 4:3 picture: GBA 4x at 720p and 6x at
 1080p, Game Boy 5x and 7x.
 
-- **Hooks:** `diatom_port_display_mode` (`src/main.c`).
+- **Ours:** `diatom_port_display_mode` (`port/arcs.c`).
+- **Hooks:** its call in `apply_display` (`src/main.c`).
+- **Checks:** none.
 
 ## Hotkeys
 
@@ -109,19 +135,20 @@ up a step after 1 s and 2.5 s held (fast forward 2x, 3x, 4x; rewind 1x, 2x,
 runs. Select+R2 and Select+L2 send `HOTKEY key=save` and `key=load`, and
 MENU+Left and MENU+Right `key=slot_prev` and `key=slot_next`, MENU+Up and
 MENU+Down `key=perf_more` and `key=perf_less` (the performance overlay's
-level): the slots and the level are the launcher's. A `SAVE` with `preview=` also writes the frame there. Select
-alone reaches the game held back: given as a 4-frame press when let go
-first, at once when another button goes down, and after 250 ms held. MENU+R1
-no longer steps the speed.
+level): the slots and the level are the launcher's. A `SAVE` with `preview=`
+also writes the frame there. Select alone reaches the game held back: given
+as a 4-frame press when let go first, at once when another button goes down,
+and after 250 ms held. They replace upstream's MENU+R1 speed step.
 
 - **Ours:** `src/rikugame_hotkeys.[ch]`.
-- **Hooks** in `src/main.c`: `rg_hotkeys_frame` in the frame loop where
-  MENU+R1 was, its `hide` with `chord_hold`, the speeds and events applied
-  beside MENU's handling, `rg_hotkeys_reset` at the start and each resume
-  (where fast forward and rewind end), `rg_hotkeys_rewind_ended` at the oldest
-  state, the preview on `SAVE`. `diatom_env_give` (`src/env.c`,
+- **Hooks** in `src/main.c`: `rg_hotkeys_frame` in the frame loop in place
+  of upstream's MENU+R1 step, its `hide` with `chord_hold`, the speeds and
+  events applied beside MENU's handling, `rg_hotkeys_reset` at the start and
+  each resume (where fast forward and rewind end), `rg_hotkeys_rewind_ended`
+  at the oldest state, the preview on `SAVE`. `diatom_env_give` (`src/env.c`,
   `src/diatom.h`): buttons the core sees though up.
-- **Checks:** `make check-hotkeys` plays the chords frame by frame.
+- **Checks:** `make check-hotkeys` (`test/hotkeys_test.c`) plays the chords
+  frame by frame.
 
 ## The performance overlay
 
@@ -136,16 +163,16 @@ battery (draw in watts, time left), the sound queue and drops, missed
 refreshes and the overlay's own cost. Text is Fira Sans (which TortOS ships
 beside its own face) at 15 pixels through SDL_ttf, each glyph on the line's
 baseline and digits in cells as wide as the widest so a number holds still;
-without the file, a 5x7 font of our own at twice its size. TortOS chooses the level and whether to record in
-`/tmp/arcs-perf` (`PERF_FILE`); a recording writes each turn and each
-reading to a pair of CSV files a game in `.userdata/arcs/perf`, and at its
-end a `.summary` of key=value lines (the average and lowest rates, the share
-at full speed, missed refreshes, the core's time, the hottest CPU and GPU,
-the battery's draw off the charger) for TortOS's Performance page. A sampling
-thread, at a lower priority, reads the device's files twice a second and
-draws the panel; the presenting thread uploads it and draws the graph each
-frame. Panfrost's profiling is on only for Full or a recording. Captures
-leave the overlay out.
+without the file, a 5x7 font of our own at twice its size. TortOS chooses
+the level and whether to record in `/tmp/arcs-perf` (`PERF_FILE`); a
+recording writes each turn and each reading to a pair of CSV files a game in
+`.userdata/arcs/perf`, and at its end a `.summary` of key=value lines (the
+average and lowest rates, the share at full speed, missed refreshes, the
+core's time, the hottest CPU and GPU, the battery's draw off the charger) for
+TortOS's Performance page. A sampling thread, at a lower priority, reads the
+device's files twice a second and draws the panel; the presenting thread
+uploads it and draws the graph each frame. Panfrost's profiling is on only
+for Full or a recording. Captures leave the overlay out.
 
 - **Ours:** `port/arcs_perf.h` (the faces, the panels, the graph, the
   parsers); in `port/arcs.c`, the sampling thread, the recording,
@@ -153,47 +180,48 @@ leave the overlay out.
 - **Hooks:** `diatom_port_perf_turn` (`include/diatom_port.h`, its weak
   default in `src/main.c`), called each turn of the frame loop with its time
   in the core, the whole turn, frames, refreshes, the mode, the game's rate
-  and the sound queue; `perf_core` in that loop.
-- **Checks:** `make check-perf` draws each level over a 640x480 stand-in in
-  both faces (Fira Sans when TortOS is beside this checkout and SDL_ttf is here;
-  the pictures in `build/<port>/perf-*.ppm`) and reads the device's
-  `/proc/stat` and Panfrost fdinfo.
+  and the sound queue; `perf_core` in that loop; SDL_ttf in the `Makefile`
+  for `PORT=arcs`.
+- **Checks:** `make check-perf` (`test/perf_test.c`) draws each level over a
+  640x480 stand-in in both faces (Fira Sans when TortOS is beside this
+  checkout and SDL_ttf is here; the pictures in `build/<port>/perf-*.ppm`)
+  and reads the device's `/proc/stat` and Panfrost fdinfo.
 
 ## Play recorded and replayed
 
-While the ARC-S port records a game's performance (Record, above), the frame
-loop records its input beside it: `<recording>.state`, the core's state at
-the next frame, and `<recording>.input`, a text file whose head gives the
-core, the game, the shelf, the rate, the clock, each port's device, the disc
-and every core option, and whose lines give, by frame, the buttons each port
-was answered (when they change), whether the core is told its frames are
-shown (fast forward's are not), plugs, option changes, disc swaps, resets,
-states loaded, and a hash of the picture every 60 frames. Its head also has
-the zone (`TZ`) and how many times the core had run. A frame is one
-`retro_run` played forwards, fast forward's unshown ones included. Buttons
-are taken before each frame and at each of the core's input polls by asking
-`cb_input_state`, so the launcher's map, turbo and the host's chords are in
-them, and the core is answered from what was taken. A state loaded during
-the recording, and the state a rewind left, are saved as
-`<recording>.<n>.state`. Each state taken is loaded straight back into the
-core, so play goes on from a restored state as a replay will.
+While the ARC-S port records a game's performance (above), the frame loop
+records its input beside it: `<recording>.state`, the core's state at the
+next frame, and `<recording>.input`, a text file whose head gives the core,
+the game, the shelf, the rate, the clock, the zone (`TZ`), how many times
+the core had run, each port's device, the disc and every core option, and
+whose lines give, by frame, the buttons each port was answered (when they
+change), whether the core is told its frames are shown (fast forward's are
+not), plugs, option changes, disc swaps, resets, states loaded, and a hash
+of the picture every 60 frames. A frame is one `retro_run` played forwards,
+fast forward's unshown ones included. Buttons are taken before each frame
+and at each of the core's input polls by asking `cb_input_state`, so the
+launcher's map, turbo and the host's chords are in them, and the core is
+answered from what was taken. A state loaded during the recording, and the
+state a rewind left, are saved as `<recording>.<n>.state`. Each state taken
+is loaded straight back into the core, so play goes on from a restored state
+as a replay will.
 
 `RUN` with `replay=<recording>` plays it again: the recording's options,
 ports, disc and zone in place of the launcher's, its state loaded after the
 warmup (one frame longer when the recording began on a run of the other
 parity), the core told each frame is shown or not as the recording's was,
-and answered from the recorded buttons whatever the pads hold
-(MENU and Select's fast forward still work; fast, the core draws every
-frame the recording's drew), each picture's hash compared,
-the game ended at the recording's end as if the player quit. A replay runs
-on a copy of the core's file (`/tmp/diatom-replay`), loaded apart from the
-one the player's games run on, with a save folder of its own there. It reads
-no battery save and writes none, takes no state from the launcher and writes
-none, loads no achievements and keeps no rewind; `SETOPT`, `SETDISC`,
-`SAVE`, `LOAD` and `SETCHEEVOS` are refused. The port records it as
-`<game> (replay)`, its summary adding `replay=1`, `replay_of=`,
-`replay_frames=`, `replay_compared=` and `desync_frame=` (the first frame
-whose picture differed, or `none`).
+and answered from the recorded buttons whatever the pads hold (MENU and
+Select's fast forward still work; fast, the core draws every frame the
+recording's drew), each picture's hash compared, the game ended at the
+recording's end as if the player quit. A replay runs on a copy of the core's
+file (`/tmp/diatom-replay`), loaded apart from the one the player's games
+run on, with a save folder of its own there. It reads no battery save and
+writes none, takes no state from the launcher and writes none, loads no
+achievements and keeps no rewind; `SETOPT`, `SETDISC`, `SAVE`, `LOAD` and
+`SETCHEEVOS` are refused. The port records it as `<game> (replay)`, its
+summary adding `replay=1`, `replay_of=`, `replay_frames=`,
+`replay_compared=` and `desync_frame=` (the first frame whose picture
+differed, or `none`).
 
 While either runs, diatom's own `time()` answers the core's code with the
 recording's clock plus the frames played at the game's rate, and everyone
@@ -208,24 +236,24 @@ and `DIATOM_REPLAY_PRESS` holds buttons down in it: for tests.
   `rg_ports_device` and `rg_ports_replay` (`src/rikugame_ports.[ch]`);
   `rg_disc_state`, `rg_disc_path` and `rg_disc_replay`
   (`src/rikugame_disc.[ch]`); in `port/arcs.c`, `diatom_port_recording`,
-  `diatom_port_replay`, `diatom_port_replay_result` and the summary's lines.
+  `diatom_port_replay`, `diatom_port_replay_result` and the summary's lines;
+  `REPLAY_REQUEST_FILE` in `port/arcs_shared.h`, for the launcher.
 - **Hooks:** in `src/main.c`, `rg_replay_run` and the session's paths at
   `RUN`, `rg_replay_failed` after `diatom_env_bind`, `rg_replay_started`
   after the ports, `rg_replay_begin` after the warmup, `rg_replay_turn`,
   `rg_replay_frame` (whose `told` goes to `diatom_env_frame_shown`) and
-  `rg_replay_ran` in the frame loop, `rg_replay_video`
-  in `diatom_on_video`, `rg_replay_reset` at both resets, `SETCHEEVOS`,
-  `rg_replay_stop` at the game's end and after `run_session`. In
-  `src/env.c`, `rg_replay_polled`, `rg_replay_latched` and
-  `rg_replay_input` in the input callbacks, `rg_replay_save_dir`,
-  `rg_replay_bind` in `diatom_env_bind`. In `src/save.c`, `rg_replay_on` in
-  `diatom_save_init` and `diatom_state_save`, `rg_replay_holds` and
-  `rg_replay_loaded` in `diatom_state_load`. In `src/options.c`,
-  `rg_replay_holds` in `diatom_options_set`, and `diatom_options_at`
-  (`src/diatom.h`). `replay` in `diatom_msg` and `src/proto.c`. The three
-  port hooks in `include/diatom_port.h`. `REPLAY_REQUEST_FILE` in
-  `port/arcs_shared.h`, for the launcher. The link flag and `check-replay`
-  in the `Makefile`.
+  `rg_replay_ran` in the frame loop, `rg_replay_video` in `diatom_on_video`,
+  `rg_replay_reset` at both resets, `SETCHEEVOS`, `rg_replay_stop` at the
+  game's end and after `run_session`. In `src/env.c`, `rg_replay_polled`,
+  `rg_replay_latched` and `rg_replay_input` in the input callbacks,
+  `rg_replay_save_dir`, `rg_replay_bind` in `diatom_env_bind`. In
+  `src/save.c`, `rg_replay_on` in `diatom_save_init` and
+  `diatom_state_save`, `rg_replay_holds` and `rg_replay_loaded` in
+  `diatom_state_load`. In `src/options.c`, `rg_replay_holds` in
+  `diatom_options_set`, and `diatom_options_at` (`src/diatom.h`). `replay`
+  in `diatom_msg` and `src/proto.c`. The three port hooks in
+  `include/diatom_port.h`. The link flag and `check-replay` in the
+  `Makefile`.
 - **Checks:** `make check-replay` (`test/replay_test.c`): a made-up core
   whose state and picture follow everything a recording keeps is recorded
   through buttons, an option change, a multitap, a reset, a state loaded,
@@ -257,10 +285,10 @@ says how many times the drive lit.
 - **Hooks:** `RETRO_ENVIRONMENT_GET_LED_INTERFACE` in `src/env.c`;
   `diatom_port_disc_led` and `diatom_port_disc_side` in
   `include/diatom_port.h`; `rg_disc_reset` at a game's end in `src/main.c`.
-- **Checks:** `make check-disc` checks the pictures (clear corners and hole,
-  a solid face, the light moving and a whole turn coming back, the card's
-  sides differing) and draws a turn of the disc and the card's four labels
-  (`build/<port>/disc.ppm`).
+- **Checks:** `make check-disc` (`test/disc_test.c`) checks the pictures
+  (clear corners and hole, a solid face, the light moving and a whole turn
+  coming back, the card's sides differing) and draws a turn of the disc and
+  the card's four labels (`build/<port>/disc.ppm`).
 
 ## Games on several discs
 
@@ -276,12 +304,14 @@ for a game resumed from a state made on a later disc. `DISC` asks for
 Disc row) and remembers the disc last in.
 
 - **Ours:** `src/rikugame_disc.[ch]` (with the lights).
-- **Hooks:** `GET_DISK_CONTROL_INTERFACE_VERSION`, `SET_DISK_CONTROL_INTERFACE`
-  and `SET_DISK_CONTROL_EXT_INTERFACE` in `src/env.c`, and `rg_disc_bind` in
-  `diatom_env_bind`; `rg_disc_before_load` between `retro_init` and the load
-  in `src/core.c`; `rg_disc_started` after the save and state, `rg_disc_tick`
-  each turn, `DISC` and `SETDISC` in `state_plane_msg` and `rg_disc_reset` at
-  the end, in `src/main.c`; the two verbs in `src/proto.c` and `src/diatom.h`.
+- **Hooks:** `RETRO_ENVIRONMENT_GET_DISK_CONTROL_INTERFACE_VERSION`,
+  `RETRO_ENVIRONMENT_SET_DISK_CONTROL_INTERFACE` and
+  `RETRO_ENVIRONMENT_SET_DISK_CONTROL_EXT_INTERFACE` in `src/env.c`, and
+  `rg_disc_bind` in `diatom_env_bind`; `rg_disc_before_load` between
+  `retro_init` and the load in `src/core.c`; `rg_disc_started` after the
+  save and state, `rg_disc_tick` each turn, `DISC` and `SETDISC` in
+  `state_plane_msg` and `rg_disc_reset` at the end, in `src/main.c`; the two
+  verbs in `src/proto.c` and `src/diatom.h`.
 - **Checks:** `make check-discs` (`test/discs_test.c`: the starting disc, a
   swap, the tray closing after a second of play and not before, one
   interface a core, the old interface).
@@ -295,16 +325,17 @@ again.
 Every frame the core's state goes into a 32 MB ring, stored as the change
 from the last one (the two XORed, runs of zeros coded). Each rewound frame
 drops as many states as its speed and loads the newest left. Rewind is off
-when a state is over 2 MB (the PlayStation's is 4.3 MB). In fast forward
-only the first frame of each refresh is saved. Settings come from the
-environment (`src/rewind.h`). `REWIND x=N` (0 off) goes to the launcher on
-every change, as `SPEED x=N` does.
+when a state is over 2 MB, as the PlayStation's is. In fast forward only the
+first frame of each refresh is saved. Settings come from the environment
+(`src/rewind.h`). `REWIND x=N` (0 off) goes to the launcher on every change,
+as `SPEED x=N` does.
 
 - **Ours:** `src/rewind.[ch]`.
 - **Hooks** in `src/main.c`: the start after the warmup, a capture after each
   core frame, the rewind step in the frame loop, `rewind_emit`, the summary
   line at the game's end.
-- **Checks:** `make check-rewind` round-trips the codec.
+- **Checks:** `make check-rewind` (`test/rewind_test.c`) round-trips the
+  codec.
 
 ## Fast forward
 
@@ -317,9 +348,11 @@ The frame loop's turn holds an unshown frame's estimated cost to a shown
 frame's, so one stalled unshown frame can't end unshown frames for the rest
 of the game.
 
+- **Ours:** none.
 - **Hooks:** `g_av_asked`, `g_video_on` and their reset in
   `diatom_env_bind` (`src/env.c`); `unshown_est` in the frame loop's turn
   (`src/main.c`).
+- **Checks:** none.
 
 ## External controllers
 
@@ -338,9 +371,13 @@ A DualShock 4's or DualSense's motion sensors and touchpad, which SDL lists
 as pads of their own, are skipped. A pad's key carries its Bluetooth address,
 so two of the same model are two players.
 
-- **Hooks:** `diatom_port_input_state_ext`; `cb_input_state` (`src/env.c`)
-  answers those bits by the identity map before the rest goes through the
-  launcher's map.
+- **Ours:** `port/arcs_pads.h`; `diatom_port_input_state_ext`
+  (`port/arcs.c`).
+- **Hooks:** `cb_input_state` (`src/env.c`) answers those bits by the
+  identity map before the rest goes through the launcher's map;
+  `diatom_port_input_state_ext`'s weak default (`src/env.c`).
+- **Checks:** `make check-padrules` and `make check-pads` (Local
+  multiplayer).
 
 ## Local multiplayer
 
@@ -348,13 +385,13 @@ Ports 1 to 3 are made joypads for players 2 to 4, and `cb_input_state`
 answers them from `diatom_port_input_state_player` by the identity map. On
 the cores listed in `src/rikugame_ports.c` (Yabanjin) they start empty, and
 each gets its joypad when a pad claims that player
-(`diatom_port_player_claimed`), as a pad plugged in. The
-ARC-S port claims players by press: the first external pad joins player 1,
-the next are 2 to 4, and a pad that goes keeps its player. The launcher's
-Reassign arrives as `/tmp/arcs-pads-assign`. A player's pad going mid-game
-taps MENU and is written to `/tmp/arcs-pads-lost` for the launcher to say
-whose. The device's own input nodes are found by name, so a pad plugged in at
-boot can't take their place.
+(`diatom_port_player_claimed`), as a pad plugged in. The ARC-S port claims
+players by press: the first external pad joins player 1, the next are 2 to
+4, and a pad that goes keeps its player. The launcher's Reassign arrives as
+`/tmp/arcs-pads-assign`. A player's pad going mid-game taps MENU and is
+written to `/tmp/arcs-pads-lost` for the launcher to say whose. The device's
+own input nodes are found by name, so a pad plugged in at boot can't take
+their place.
 
 The rules (a pad's key, which player it claims, Reassign's lines, a pad gone
 while paused, where its buttons go) are in `port/arcs_pads_rules.h`, apart
@@ -362,14 +399,16 @@ from SDL and the files. Its head gives the three `/tmp/arcs-pads*` formats,
 who writes and reads each, and how.
 
 - **Ours:** `port/arcs_pads.h`, `port/arcs_pads_rules.h`, the same files as
-  TortOS's `src/device/` copies.
+  TortOS's `src/device/` copies; `src/rikugame_ports.[ch]` (the empty ports,
+  the weak `diatom_port_player_claimed`); `diatom_port_input_state_player`
+  and `diatom_port_player_claimed` (`port/arcs.c`).
 - **Hooks:** `rg_ports_players` for ports 1 to 3 and `rg_ports_frame` in the
-  main loop (`src/main.c`); `diatom_port_input_state_player` (`src/env.c`);
-  `diatom_port_player_claimed` (`port/arcs.c`).
-- **Checks:** `make check-padrules` runs the rules on made-up pads (press to
-  claim, four players, reconnect, a pad seen twice, two of one model, no
-  unique id, Reassign, gone while paused); `make check-pads` compares the
-  copies.
+  main loop (`src/main.c`); `diatom_port_input_state_player` and its weak
+  default (`src/env.c`).
+- **Checks:** `make check-padrules` (`test/pads_rules_test.c`) runs the
+  rules on made-up pads (press to claim, four players, reconnect, a pad seen
+  twice, two of one model, no unique id, Reassign, gone while paused);
+  `make check-pads` compares the copies with TortOS's.
 
 ## Multitaps
 
@@ -379,58 +418,53 @@ options. TortOS sends them as made-up options, `rikugame_port<N>=<device>`,
 which `diatom_options_set` hands to `src/rikugame_ports.c` before the core's
 options see them. At load, after ports 1 to 3 are made joypads, the devices
 asked for are set (`rg_ports_start`), and they are forgotten when the game
-ends (`rg_ports_stop`). Nestopia's, Beetle SuperGrafx's and PCSX ReARMed's
-adapters are core options and need nothing here.
+ends (`rg_ports_stop`). Nestopia's, Beetle SuperGrafx's, PCSX ReARMed's and
+Yabanjin's adapters (`yabanjin_multitap_port1`) are core options and need
+nothing here.
 
 - **Ours:** `src/rikugame_ports.[ch]`.
 - **Hooks:** two calls in `src/main.c`, one in `src/options.c`.
+- **Checks:** none.
 
 ## The NTSC look for the 32X, PC Engine, PlayStation and Saturn
 
-PicoDrive, Beetle SuperGrafx, PCSX ReARMed and Yabanjin have no NTSC
-filter of their own.
-`src/rikugame_ntsc.c` applies blargg's (`vendor/blargg`, LGPL 2.1) to each
-frame the core hands over. On PicoDrive it uses the Mega Drive's, as Genesis
-Plus GX does (`md_ntsc` at 320 wide, `sms_ntsc` at 256). On Beetle
-SuperGrafx it uses `snes_ntsc`: exact in the 256-wide mode (the same
-5.37 MHz pixel clock), an approximation in 352 and 512, as Mesen2's is. The
-PlayStation and Saturn span both clocks, so each width takes the nearer:
-`snes_ntsc` at 256, `md_ntsc` from 289 to 400 (320, 352, 368; exact at
-320); their hi-res modes (512 to 704) stay unfiltered, as a 704x480 frame
-costs four times a 320-wide one's.
+PicoDrive, Beetle SuperGrafx, PCSX ReARMed and Yabanjin have no NTSC filter
+of their own. `src/rikugame_ntsc.c` applies blargg's (`vendor/blargg`, LGPL
+2.1) to each frame the core hands over, drawing straight into the frame
+diatom keeps. PicoDrive takes the Mega Drive's, as Genesis Plus GX does
+(`md_ntsc` at 320 wide, `sms_ntsc` at 256). Beetle SuperGrafx takes
+`snes_ntsc`: exact in the 256-wide mode (the same 5.37 MHz pixel clock), an
+approximation in 352 and 512, as Mesen2's is. The PlayStation and Saturn
+span both clocks, so each width takes the nearer: `snes_ntsc` at 256,
+`md_ntsc` from 289 to 400 (320, 352, 368; exact at 320); their hi-res modes
+(512 to 704) stay unfiltered.
 
-blargg's code makes the tables; the frame is drawn by kernels of our own for
-`md_ntsc` and `snes_ntsc` (`md_row`, `snes_row`, `snes_row_hires`), which
-give his blitters' pixels bit for bit at a third of their cost. `md_ntsc`'s
-table has an entry for every 15-bit colour (`md_ntsc_init_rgb15`), so a 32X,
-a PlayStation or a Saturn keeps its 32 levels a channel; his own table has
-the Mega Drive's 512 colours, 8 levels a channel. The table is 4.2 MB, so
-the kernel asks for each pixel's cache line 32 pixels before it reads it. `snes_ntsc` keeps his 4
-bits of red and blue and 5 of green. They keep
-his tables as 32-bit entries in the order the kernels read them, sum them
-four output pixels at a time (GCC vector types: NEON on the devices, SSE on
-a PC), and draw straight into the frame diatom keeps. `sms_ntsc` draws with
-his blitter.
+blargg's code makes the tables. Kernels of our own (`md_row`, `snes_row`,
+`snes_row_hires`) draw `md_ntsc`'s and `snes_ntsc`'s frames from them, the
+same pixels as his blitters bit for bit, four output pixels at a time in GCC
+vector types (NEON on the devices, SSE on a PC). `md_ntsc`'s table has an
+entry for every 15-bit colour (`md_ntsc_init_rgb15`), where his has the Mega
+Drive's 512; `snes_ntsc` keeps his 4 bits of red and blue and 5 of green.
+`sms_ntsc` draws with his blitter.
 
 The launcher sends `rikugame_ntsc=composite|svideo|rgb|monochrome`. The
-tables are made at load and when the signal changes, never on a game frame:
-`snes_ntsc`'s take 50 ms, enough to stall the paced loop.
+tables are made at load and when the signal changes, never on a game frame.
 
 - **Ours:** `src/rikugame_ntsc.[ch]`; `test/ntsc_test.c`, `test/ntsc_ref.h`
   (his blitters, called as diatom called them), `test/ntsc_frames.h`,
   `test/ntsc_bench.c`.
 - **Hooks:** `md_ntsc_init_rgb15`, added to `vendor/blargg/md_ntsc.[ch]`;
-  `diatom_on_video`, which leaves a filtered frame uncopied, and
-  the core's name at load and at the game's end (`src/main.c`);
-  `diatom_options_set` (`src/options.c`); `check-ntsc` and
-  `$(BUILD)/ntsc-bench` (`Makefile`).
+  `diatom_on_video`, which leaves a filtered frame uncopied, and the core's
+  name at load and at the game's end (`src/main.c`); `diatom_options_set`
+  (`src/options.c`); `check-ntsc` and `$(BUILD)/ntsc-bench` (`Makefile`).
 - **Checks:** `make check-ntsc` draws every family, signal and width with
   his blitters and with the kernels (noise, every colour at every place in a
   chunk, two-colour patterns, shaded ramps, a made-up game screen) and
   compares each pixel, under AddressSanitizer; his `md_ntsc` blitter is run
   there on the 15-bit table, whose entries for black, white and the six
-  colours between are checked against his own table's. `make PORT=arcs build/arcs/ntsc-bench`
-  builds the benchmark that times both on the device.
+  colours between are checked against his own table's.
+  `make PORT=arcs build/arcs/ntsc-bench` builds the benchmark that times both
+  on the device.
 
 ## Zips and resident cores
 
@@ -443,7 +477,11 @@ folder: Nestopia loads the disk BIOS only for a path ending in `.fds`.
 `DIATOM_MAX_CORES` (`src/diatom.h`), 16. Past it, a core takes the slower
 path that restarts the screen for each game.
 
-- **Checks:** `make check-options` binds 12 cores.
+- **Ours:** none.
+- **Hooks:** `block_extract` and the inner file's name (`src/core.c`);
+  `DIATOM_MAX_CORES` (`src/diatom.h`), used by `src/core.c` and
+  `src/options.c`.
+- **Checks:** `make check-options` (`test/options_test.c`) binds 12 cores.
 
 ## USB DAC
 
@@ -452,36 +490,71 @@ headphones and HDMI, when the launcher sends `usb`. It has its own level
 (`usb=N` in `/tmp/arcs-levels`) and its own software volume, "USB Playback
 Volume" (plastron's `asound.conf`). A DAC refuses its first stream and takes
 the next, so `usb` is tried once more after 300 ms before falling back to the
-speaker. All in `port/arcs.c`.
+speaker.
+
+- **Ours:** `port/arcs.c`.
+- **Hooks:** none.
+- **Checks:** none.
+
+## Shared with the launcher
+
+`port/arcs_shared.h` holds what the ARC-S port and TortOS must agree on: the
+volume windows, the backlight's rungs, the `/tmp` files between them and
+their formats, the levels file, the HDMI cable's debounce and the HDMI mode
+picked. Text files in `/tmp` are written whole (`arcs_write_whole`), so a
+reader never sees half of one.
+
+- **Ours:** `port/arcs_shared.h`, the same file as TortOS's
+  `src/device/arcs_shared.h`.
+- **Hooks:** none.
+- **Checks:** `make check-shared` (`test/shared_test.c`) runs its parsers
+  and writers; `make check-pads` compares it with TortOS's copy.
 
 ## Protocol messages within their buffer
 
-`diatom_proto_send` (`src/proto.c`) refuses a message longer than its 1 KB
-buffer, whole, and logs it: cut short, it would read as a valid line.
-Upstream's writes its newline past the buffer. `make check-protosend` sends
-short, at-the-limit and longer messages under AddressSanitizer.
+`diatom_proto_send` refuses a message longer than its 1 KB buffer, whole,
+and logs it: cut short, it would read as a valid line. Upstream's writes its
+newline past the buffer.
+
+- **Ours:** none.
+- **Hooks:** `diatom_proto_send` (`src/proto.c`).
+- **Checks:** `make check-protosend` (`test/proto_send_test.c`) sends short,
+  at-the-limit and longer messages under AddressSanitizer.
 
 ## Benchmarks
 
-`diatom_audio_drift_stats` (`src/audio.c`) gives rate control's mean over a
-session, printed after its last-sync figure; `diatom_port_session_summary`
-logs how frames met the screen.
+`diatom_audio_drift_stats` gives rate control's mean over a session, printed
+after its last-sync figure; `diatom_port_session_summary` logs how frames
+met the screen.
+
+- **Ours:** `diatom_port_session_summary` (`port/arcs.c`).
+- **Hooks:** `diatom_audio_drift_stats` (`src/audio.c`); the summary's call
+  and weak default (`src/main.c`).
+- **Checks:** none.
 
 ## Checks
 
 `make check` stays instant and offline: the integration tests run against
 the desktop build only if one is there. `make check-all` builds the desktop
 diatom and the stub core first, then runs every check, `check-pads`
-included, so nothing passes by not running. `check-cheevos` links `-lm`, as
-rcheevos uses `fmod`.
+included, so nothing passes by not running, then the markers' check.
+`check-cheevos` links `-lm`, as rcheevos uses `fmod`.
+
+- **Ours:** the `test/` files named above.
+- **Hooks:** `Makefile` (`check`, `check-all`, our targets).
+- **Checks:** `make check-all`.
 
 ## Markers
 
-Every change to one of upstream's files carries a `RikuGame` marker: a
+Every change to one of upstream's code files carries a `RikuGame` marker: a
 `RikuGame:` comment over a block, a trailing `RikuGame` on a changed line, or
 a marker line just above lines that can't carry a comment. Files wholly ours
-carry none. `make check-all` checks this against the merge base with
-`origin/main` (`tools/rikugame-marks.py`).
+carry none.
+
+- **Ours:** `tools/rikugame-marks.py`.
+- **Hooks:** none.
+- **Checks:** `make check-all` runs it against the merge base with
+  `origin/main`.
 
 ## About this project
 
@@ -500,6 +573,6 @@ aren't responsible for changes made here.
 ## Credits
 
 diatom is Eric Reinsmidt's (https://github.com/ericreinsmidt/diatom); its
-third-party code is in `THIRD-PARTY.md`. The RikuGame workspace's
-`CREDITS.md` credits everything else RikuGame is built on, the libretro
-cores' authors among them.
+third-party code is in `THIRD-PARTY.md`. TortOS's `CREDITS.md` credits
+everything else RikuGame is built on, the libretro cores' authors among
+them.
