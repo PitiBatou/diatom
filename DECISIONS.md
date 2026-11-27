@@ -193,6 +193,22 @@ each choice. RIKUGAME.md maps where we differ from upstream; RECORDS.md
 - **Kept a core**, as cores stay loaded: a core declares the interface once,
   at `retro_init`, and the next game on another core must not reach it.
 
+## Fast forward
+
+- **An unshown frame's estimate is held to a shown frame's.** A turn runs a
+  frame unshown while its averages say one more unshown and the shown one
+  still fit in the two periods (31.7 ms on the ARC-S). The unshown average
+  is fed by unshown frames alone, so once it passed the budget less a shown
+  frame, no frame ran unshown again and it never came down: every turn one
+  frame, 0.50x at 2x, 3x and 4x until the game ended. Burning Rangers on
+  Yabanjin (shown 10.5 ms, unshown about 9) did it in play, 2026-11-27,
+  after one unshown frame of about half a second (the summary's "79.7 ms
+  unshown", an eighth of it); what stalled that frame isn't known. The same
+  turn rule in the Saturn bench's harness, on the ARC-S from that session's
+  state at 4x: 1.50x; with one unshown frame held 560 ms, 0.50x from then on
+  (unshown 77.9 ms); with the estimate held, 1.16x over the second of the
+  stall and 1.50x after.
+
 ## Rewind
 
 - **One capture per host turn, even in fast forward.** Each save cost Snes9x
