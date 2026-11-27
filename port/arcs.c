@@ -1660,6 +1660,20 @@ static pthread_t   g_perf_thread;
 static bool        g_perf_thread_on;
 static atomic_bool g_perf_stop, g_perf_session_end;
 
+/* The recording open now, for the frame loop to record the game's input
+ * beside it (src/rikugame_replay.h): its id, 0 for none, and its path
+ * without an extension */
+static _Atomic unsigned g_rec_id;
+static unsigned         g_rec_serial;               /* the sampling thread's */
+static pthread_mutex_t  g_rec_mx = PTHREAD_MUTEX_INITIALIZER;
+static char             g_rec_base[400];            /* under g_rec_mx */
+
+/* A replay: recorded whatever PERF_FILE says, named as one, and its summary
+ * says what it replayed and how the pictures compared */
+static atomic_bool  g_replay, g_replay_over;         /* over: until its game's end is seen */
+static char         g_replay_of[200];               /* under g_rec_mx */
+static _Atomic long g_replay_frames, g_replay_compared, g_replay_desync;
+
 typedef struct {
 	/* The device's files, found once */
 	char gpu_freq[320], cpu_temp[320], gpu_temp[320], bat[320], profiling[340];
@@ -1687,6 +1701,7 @@ typedef struct {
 	double   rec_secs;
 	uint64_t rec_t0;
 	char     label[160];
+	char     replay_of[200];   /* the recording this one replays, "" for play */
 } perf_sampler;
 
 static size_t perf_read(const char *path, char *buf, size_t cap)
@@ -2002,6 +2017,14 @@ static void perf_summary_write(perf_sampler *st)
 	if (st->bat_first >= 0) fprintf(f, "bat_start=%d\nbat_end=%d\n", st->bat_first, st->bat_last);
 	if (st->cpu_top > 0) fprintf(f, "cpu_top_mhz=%d\n", st->cpu_top);
 	fprintf(f, "charging=%d\n", st->charged);
+	if (st->replay_of[0]) {
+		long desync = atomic_load(&g_replay_desync);
+
+		fprintf(f, "replay=1\nreplay_of=%s\nreplay_frames=%ld\nreplay_compared=%ld\n", st->replay_of,
+		        atomic_load(&g_replay_frames), atomic_load(&g_replay_compared));
+		if (desync >= 0) fprintf(f, "desync_frame=%ld\n", desync);
+		else             fprintf(f, "desync_frame=none\n");
+	}
 	fclose(f);
 }
 
@@ -2012,6 +2035,8 @@ static void perf_record_close(perf_sampler *st)
 	if (st->sys) fclose(st->sys);
 	st->frames = st->sys = NULL;
 	st->rec_base[0] = '\0';
+	st->replay_of[0] = '\0';
+	atomic_store(&g_rec_id, 0);
 }
 
 /* A recording's files, named by the time and the game */
@@ -2050,6 +2075,12 @@ static bool perf_record_open(perf_sampler *st, const char *label)
 	                 "bat_pct,bat_ma,bat_mw,charging,snd_ms,snd_dropped,osd_ms,sampler_ms\n");
 	st->rec_head = atomic_load(&g_perf_head);
 	st->rec_t0 = 0;
+	pthread_mutex_lock(&g_rec_mx);
+	snprintf(g_rec_base, sizeof g_rec_base, "%s", st->rec_base);
+	snprintf(st->replay_of, sizeof st->replay_of, "%s", atomic_load(&g_replay) ? g_replay_of : "");
+	pthread_mutex_unlock(&g_rec_mx);
+	if (!++g_rec_serial) g_rec_serial = 1;
+	atomic_store(&g_rec_id, g_rec_serial);
 	port_logf(DIATOM_LOG_INFO, "arcs: recording to %s/%s.*.csv", PERF_DIR, name);
 	return true;
 }
@@ -2128,12 +2159,19 @@ static void *perf_thread(void *arg)
 		uint64_t now;
 
 		perf_settings(&level, &record, label, sizeof label);
+		if (atomic_load(&g_replay)) {
+			size_t n = strlen(label);
+
+			record = true;
+			snprintf(label + n, sizeof label - n, " (replay)");
+		}
 		atomic_store(&g_perf_level, level);
 		perf_profiling(&st, level == PERF_FULL || record);
 		/* A game's end or a new game ends a recording, and the counters
 		 * that game's end set back start over */
 		if (atomic_exchange(&g_perf_session_end, false)) {
 			perf_record_close(&st);
+			if (atomic_exchange(&g_replay_over, false)) atomic_store(&g_replay, false);
 			st.primed = false;
 			st.ended_at = atomic_load(&g_perf_head);
 		}
@@ -2199,6 +2237,42 @@ static void perf_stop(void)
 	atomic_store(&g_perf_stop, true);
 	pthread_join(g_perf_thread, NULL);
 	g_perf_thread_on = false;
+}
+
+unsigned diatom_port_recording(char *base, size_t cap)
+{
+	unsigned id = atomic_load(&g_rec_id);
+
+	if (id && cap) {
+		pthread_mutex_lock(&g_rec_mx);
+		snprintf(base, cap, "%s", g_rec_base);
+		pthread_mutex_unlock(&g_rec_mx);
+		id = atomic_load(&g_rec_id);
+	}
+	return id;
+}
+
+void diatom_port_replay(const char *of)
+{
+	if (!of) {
+		atomic_store(&g_replay_over, true);
+		return;
+	}
+	pthread_mutex_lock(&g_rec_mx);
+	snprintf(g_replay_of, sizeof g_replay_of, "%s", of);
+	pthread_mutex_unlock(&g_rec_mx);
+	atomic_store(&g_replay_frames, 0);
+	atomic_store(&g_replay_compared, 0);
+	atomic_store(&g_replay_desync, -1);
+	atomic_store(&g_replay_over, false);
+	atomic_store(&g_replay, true);
+}
+
+void diatom_port_replay_result(long frames, long compared, long desync)
+{
+	atomic_store(&g_replay_frames, frames);
+	atomic_store(&g_replay_compared, compared);
+	atomic_store(&g_replay_desync, desync);
 }
 
 /* Each turn of the frame loop, from diatom: kept for the graph, the readings

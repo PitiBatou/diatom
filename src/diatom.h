@@ -136,6 +136,8 @@ void        diatom_options_define_vars(const struct retro_variable *vars);
 const char *diatom_options_get(const char *key);
 bool        diatom_options_set(const char *key, const char *value);
 bool        diatom_options_take_update(void);   /* consumes the flag */
+/* RikuGame: option i of the bound core, false past the last */
+bool        diatom_options_at(int i, const char **key, const char **value, const char **deflt);
 void        diatom_options_list(void);
 void        diatom_options_emit(void);   /* over the protocol, for a menu */
 /* Drop values the launcher set for a game that is now over - see options.c. */
@@ -210,6 +212,7 @@ typedef struct {
 	 * optional for them: an RA address is an offset into a per-console space,
 	 * so 0x06f3 means nothing until the launcher says which console. */
 	char cheevos[1024];    /* RUN: a set to watch from the first frame */
+	char replay[1024];     /* RikuGame: RUN: a recording to replay (src/rikugame_replay.h) */
 	int  console;          /* RUN / SETCHEEVOS */
 	char path[1024];       /* SAVE / LOAD / SETCHEEVOS */
 	char key[80];          /* SETOPT */

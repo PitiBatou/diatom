@@ -31,6 +31,8 @@ void diatom_proto_send(const char *fmt, ...)
 	va_end(ap);
 }
 
+bool rg_replay_holds(void) { return false; }
+
 static const char *last(void) { return g_nsent ? g_sent[g_nsent - 1] : ""; }
 
 /* The made-up core */

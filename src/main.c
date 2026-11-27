@@ -28,6 +28,7 @@
 #include "rewind.h"   /* RikuGame: rewind */
 #include "rikugame_hotkeys.h"   /* RikuGame: Select's hotkeys */
 #include "rikugame_disc.h"      /* RikuGame: the drive light and disc control */
+#include "rikugame_replay.h"    /* RikuGame: play recorded and replayed */
 
 /* --- the frame the core last handed us ----------------------------------- */
 static void       *g_frame;
@@ -453,6 +454,9 @@ void diatom_on_video(const void *data, unsigned w, unsigned h, size_t pitch)
 	size_t need;
 
 	if (!data) return;          /* dupe: keep the previous frame */
+	/* RikuGame: the picture as the core gave it, hashed for a recording or
+	 * against one (src/rikugame_replay.h) */
+	rg_replay_video(data, w, h, pitch, g_policy.pixfmt == DIATOM_PIX_RGB565 ? 2 : 4);
 	/* RikuGame: the NTSC look, for cores without one, drawn straight into
 	 * g_frame (src/rikugame_ntsc.h) */
 	if (rg_ntsc_frame(&g_frame, &g_frame_cap, data, &w, &h, &pitch,
@@ -816,6 +820,7 @@ static bool menu_pause(const diatom_session *sn)
 			/* The menu's Reset row. The game stays paused - the launcher
 			 * still owns the display and sends RESUME when it is done. */
 			g_core->reset();
+			rg_replay_reset();   /* RikuGame: a recording notes it */
 			/* Same reason as a state load, one step further: the game is
 			 * back at the title screen and nothing in progress survived. */
 			diatom_cheevos_runtime_reset();
@@ -1220,6 +1225,7 @@ static bool state_plane_msg(const diatom_msg *m)
 		return true;
 	case DIATOM_MSG_CHEEVOS: diatom_cheevos_emit(); return true;
 	case DIATOM_MSG_SETCHEEVOS:
+		if (rg_replay_on()) return true;   /* RikuGame: a replay watches no set */
 		if (m->console) diatom_cheevos_set_console((unsigned)m->console);
 		diatom_cheevos_load(m->path);
 		diatom_cheevos_emit();
@@ -1299,6 +1305,12 @@ static int run_session_inner(const diatom_session *sn)
 		return 3;
 	}
 	diatom_env_bind(g_core, &g_policy, &g_caps);
+	/* RikuGame: a replay whose recording can't be read doesn't start */
+	if (rg_replay_failed()) {
+		fprintf(stderr, "diatom: no replay: %s\n", rg_replay_failed());
+		diatom_proto_send("ERROR\tcode=replay_unreadable\tmsg=%s", rg_replay_failed());
+		return 4;
+	}
 
 	g_core->get_system_info(&si);
 	printf("diatom: %s %s\n",
@@ -1389,6 +1401,8 @@ static int run_session_inner(const diatom_session *sn)
 	rg_ports_players(g_core, si.library_name);
 	/* RikuGame: multitap overrides apply after default joypads */
 	rg_ports_start(g_core);
+	/* RikuGame: a replay's ports and options as its recording has them */
+	rg_replay_started(g_core, sn->core, sn->rom);
 
 	/* SRAM first: it is the game's own data and is not optional. A state, if
 	 * the launcher asked for one, is layered on top - and a state that fails
@@ -1544,6 +1558,8 @@ static int run_session_inner(const diatom_session *sn)
 
 	/* RikuGame: rewind's ring, for this game (src/rewind.h) */
 	diatom_rewind_start(g_core);
+	/* RikuGame: a replay's state, loaded where its recording began (src/rikugame_replay.h) */
+	rg_replay_begin(av.timing.fps);
 
 	t_start = diatom_port_now_us();
 	next_us = (double)t_start;
@@ -1580,6 +1596,7 @@ static int run_session_inner(const diatom_session *sn)
 		if (!rw && rw_was) diatom_rewind_released();
 		rw_was = rw;
 		rg_ports_frame();   /* RikuGame: a claimed player's port plugged in */
+		rg_replay_turn(rw);   /* RikuGame: a recording begins, ends, notes what changed */
 		/* Only the last frame of a turn is drawn on the panel, so fast, a core
 		 * with a frameskip runs the frames before it unshown and skips their
 		 * drawing (env.c, diatom_env_frame_shown). A frame runs unshown while
@@ -1626,9 +1643,16 @@ static int run_session_inner(const diatom_session *sn)
 			if (skips && ran + 1 < periods * g_speed &&
 			    !(sn->limit > 0 && frames + 1 >= sn->limit))
 				shown = (double)(s0 - batch_t0) + unshown_est + shown_us > budget;
-			diatom_env_frame_shown(shown);
+			/* RikuGame: the frame's buttons taken for a recording, or given
+			 * from one, and the core told the frame is shown as the
+			 * recording's was; a replay at its end stops as if the player quit */
+			bool told = shown;
+
+			if (!rg_replay_frame(&told)) { stop = true; break; }
+			diatom_env_frame_shown(told);   /* RikuGame: told, not shown */
 
 			g_core->run();
+			rg_replay_ran();   /* RikuGame */
 			frames++;
 			ran++;
 
@@ -1786,6 +1810,7 @@ static int run_session_inner(const diatom_session *sn)
 				break;
 			case DIATOM_MSG_RESET:
 				g_core->reset();
+				rg_replay_reset();   /* RikuGame: a recording notes it */
 				/* Same reason as a state load, one step further: the game
 				 * is back at the title screen and nothing in progress
 				 * survived. */
@@ -2024,6 +2049,7 @@ static int run_session_inner(const diatom_session *sn)
 		diatom_proto_send("PREVIEW\tpath=%s", sn->preview);
 
 	diatom_rewind_stop();   /* RikuGame: frees rewind memory, logs its summary */
+	rg_replay_stop();       /* RikuGame: a recording's end line, a replay's result */
 	rg_ports_stop();        /* RikuGame: clears controller-device overrides */
 	rg_ntsc_stop();         /* RikuGame: and with no NTSC look */
 	rg_disc_reset();        /* RikuGame: the drive light goes out */
@@ -2333,6 +2359,8 @@ int main(int argc, char **argv)
 			}
 
 			apply_zone(m.tz);
+			/* RikuGame: a replay runs on a copy of its core (src/rikugame_replay.h) */
+			rg_replay_run(m.tag, m.core, sizeof m.core, m.replay);
 			memset(&sn, 0, sizeof sn);
 			sn.core     = m.core;
 			sn.rom      = m.rom[0] ? m.rom : NULL;
@@ -2346,9 +2374,12 @@ int main(int argc, char **argv)
 			sn.preview    = m.preview[0]    ? m.preview    : NULL;
 			sn.cheevos    = m.cheevos[0]    ? m.cheevos    : NULL;
 			sn.console    = m.console;
+			/* RikuGame: a replay takes nothing of the player's and leaves nothing */
+			if (m.replay[0]) sn.state_load = sn.state_exit = sn.preview = sn.cheevos = NULL;
 			sn.mode   = start_mode;
 			sn.filter = start_filter;
 			run_session(&sn);   /* its own ERROR/EXIT is the report */
+			rg_replay_stop();   /* RikuGame: also when the game never started */
 
 			/* The options the launcher sent were for THAT game. Cores are
 			 * resident and several systems share one, so a value left

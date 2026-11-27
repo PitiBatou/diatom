@@ -25,6 +25,7 @@
 
 #include "rikugame_ports.h"   /* RikuGame */
 #include "rikugame_ntsc.h"    /* RikuGame */
+#include "rikugame_replay.h"  /* RikuGame */
 #include "diatom.h"
 
 #define MAX_TABLES   DIATOM_MAX_CORES   /* RikuGame: the resident-core registry's */
@@ -222,6 +223,7 @@ bool diatom_options_set(const char *key, const char *value)
 	/* RikuGame: a port's controller, not the core's option (src/rikugame_ports.h) */
 	if (rg_ports_option(key, value)) return true;
 	if (rg_ntsc_option(key, value)) return true;    /* RikuGame: the NTSC look */
+	if (rg_replay_holds()) return false;            /* RikuGame: a replay's are the recording's */
 
 	/* Recorded as INTENT, always, whether or not the core has declared this key
 	 * yet. The table below is the core's current state; this list is what the
@@ -262,6 +264,17 @@ bool diatom_options_set(const char *key, const char *value)
 		snprintf(o->value, sizeof o->value, "%s", value);
 		g_active->dirty = true;
 	}
+	return true;
+}
+
+/* RikuGame: the bound core's options in turn, each with its value and its
+ * default, for a recording's header (src/rikugame_replay.h). False past the last. */
+bool diatom_options_at(int i, const char **key, const char **value, const char **deflt)
+{
+	if (!g_active || i < 0 || i >= g_active->n) return false;
+	*key = g_active->opt[i].key;
+	*value = g_active->opt[i].value;
+	*deflt = g_active->opt[i].deflt;
 	return true;
 }
 

@@ -25,8 +25,13 @@ void rg_ports_stop(void);
 void rg_ports_players(diatom_core *c, const char *library_name);
 
 /* Once a turn of the main loop: plugs a joypad into a waiting port whose
- * player a pad has claimed */
+ * player a pad has claimed. Not in a replay, whose plugs are the recording's. */
 void rg_ports_frame(void);
+
+/* The device the core was last given on a port, for a recording
+ * (src/rikugame_replay.h), and a replay giving a port the recording's */
+unsigned rg_ports_device(unsigned port);
+void     rg_ports_replay(unsigned port, unsigned device);
 
 /* Whether a pad has claimed this player (0 is player 1). The port answers;
  * without a pairing, no player is claimed. */

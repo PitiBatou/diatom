@@ -28,7 +28,7 @@ LDFLAGS += -lz
 # a leftover x86 main.o in a device link fails late and confusingly.
 BUILD := build/$(PORT)
 # RikuGame
-SRC   := src/main.c src/cheevos.c src/core.c src/env.c src/scale.c src/audio.c src/save.c src/proto.c src/options.c src/zip.c src/levels.c src/rewind.c src/rikugame_ports.c src/rikugame_ntsc.c src/rikugame_hotkeys.c src/rikugame_disc.c port/$(PORT).c
+SRC   := src/main.c src/cheevos.c src/core.c src/env.c src/scale.c src/audio.c src/save.c src/proto.c src/options.c src/zip.c src/levels.c src/rewind.c src/rikugame_ports.c src/rikugame_ntsc.c src/rikugame_hotkeys.c src/rikugame_disc.c src/rikugame_replay.c port/$(PORT).c
 OBJ   := $(SRC:%.c=$(BUILD)/%.o)
 BIN   := $(BUILD)/diatom
 CONFORM := $(BUILD)/diatom-conform
@@ -111,6 +111,9 @@ endif
 ifeq ($(PORT),arcs)
   CFLAGS  += $(shell $(PKG_CONFIG) --cflags SDL2_ttf)
   LDFLAGS += $(shell $(PKG_CONFIG) --libs SDL2_ttf)
+  # RikuGame: diatom's time() for the cores as well, so a recording's clock
+  # reaches a core that reads the date (src/rikugame_replay.h)
+  LDFLAGS += -Wl,--export-dynamic-symbol=time
 endif
 
 .PHONY: all clean check check-seam check-proto check-port \
@@ -147,7 +150,8 @@ $(BUILD)/%.o: %.c
 # backend exists. Cheap to check, so check it.
 # Mechanical checks, each guarding a rule that decays the moment nothing fails
 # when it is broken: check-seam has held since day one for exactly that reason.
-check: check-seam check-cheevos check-proto check-port check-stateplane check-rewind check-hotkeys check-perf check-disc check-discs check-options check-protosend check-padrules check-shared check-ntsc
+# RikuGame: check-replay
+check: check-seam check-cheevos check-proto check-port check-stateplane check-rewind check-hotkeys check-perf check-disc check-discs check-options check-protosend check-padrules check-shared check-ntsc check-replay
 
 # RikuGame: every check, none skipped. `check` stays instant and offline,
 # running the integration tests against a desktop build only if one is
@@ -270,6 +274,18 @@ check-discs:
 	@$(CC) -std=gnu11 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -Isrc -Iinclude \
 	    -o $(BUILD)/discs-test test/discs_test.c src/rikugame_disc.c
 	@$(BUILD)/discs-test
+
+# RikuGame: a game's play recorded and replayed (src/rikugame_replay.h) on a
+# made-up core: each kind of line in the file, and a replay that ends on the
+# recording's frame in its state
+.PHONY: check-replay
+check-replay:
+	@mkdir -p $(BUILD)
+	@$(CC) -std=gnu11 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -Isrc -Iinclude \
+	    -Ivendor/rcheevos/include -o $(BUILD)/replay-test test/replay_test.c src/rikugame_replay.c \
+	    src/options.c src/rikugame_ports.c src/rikugame_disc.c src/save.c -lpthread -ldl
+	@$(BUILD)/replay-test $(BUILD) >$(BUILD)/replay-test.log 2>&1 || { cat $(BUILD)/replay-test.log; exit 1; }
+	@tail -1 $(BUILD)/replay-test.log
 
 .PHONY: check-disc
 check-disc:

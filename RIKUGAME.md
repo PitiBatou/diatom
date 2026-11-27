@@ -13,8 +13,9 @@ choice.
 - **The device:** `port/arcs.c` (`make PORT=arcs`), with `arcs_pads.h`,
   `arcs_pads_rules.h` and `arcs_shared.h` beside it. It draws with GLES on
   KMS, as the Pixel 2's port does.
-- **Our own features:** `src/rewind.c`, `src/rikugame_ntsc.c` and
-  `src/rikugame_ports.c`, wholly ours, each reached from upstream's code
+- **Our own features:** `src/rewind.c`, `src/rikugame_ntsc.c`,
+  `src/rikugame_ports.c`, `src/rikugame_hotkeys.c`, `src/rikugame_disc.c` and
+  `src/rikugame_replay.c`, wholly ours, each reached from upstream's code
   through a few calls.
 - **Upstream's files:** every change carries a `RikuGame` marker. Each new
   port hook in `include/diatom_port.h` has a weak default that leaves
@@ -33,6 +34,8 @@ choice.
 | `diatom_port_input_state_player` | players 2 to 4 | none |
 | `diatom_port_level_moved` | a plug brought back an output's own volume | false |
 | `diatom_port_session_summary` | logs how frames met the screen, for benchmarks | nothing |
+| `diatom_port_recording` | the performance recording open, for the game's input to be recorded beside it | none |
+| `diatom_port_replay`, `diatom_port_replay_result` | records a replay under its own name, its summary saying what it replayed | nothing |
 
 `include/diatom_port.h` also gains `DIATOM_BTN_C` and `DIATOM_BTN_Z`, the
 ARC's third column of face buttons. Unmapped, they are the RetroPad's R3 and
@@ -155,6 +158,82 @@ leave the overlay out.
   both faces (Fira Sans when TortOS is beside this checkout and SDL_ttf is here;
   the pictures in `build/<port>/perf-*.ppm`) and reads the device's
   `/proc/stat` and Panfrost fdinfo.
+
+## Play recorded and replayed
+
+While the ARC-S port records a game's performance (Record, above), the frame
+loop records its input beside it: `<recording>.state`, the core's state at
+the next frame, and `<recording>.input`, a text file whose head gives the
+core, the game, the shelf, the rate, the clock, each port's device, the disc
+and every core option, and whose lines give, by frame, the buttons each port
+was answered (when they change), whether the core is told its frames are
+shown (fast forward's are not), plugs, option changes, disc swaps, resets,
+states loaded, and a hash of the picture every 60 frames. Its head also has
+the zone (`TZ`) and how many times the core had run. A frame is one
+`retro_run` played forwards, fast forward's unshown ones included. Buttons
+are taken before each frame and at each of the core's input polls by asking
+`cb_input_state`, so the launcher's map, turbo and the host's chords are in
+them, and the core is answered from what was taken. A state loaded during
+the recording, and the state a rewind left, are saved as
+`<recording>.<n>.state`. Each state taken is loaded straight back into the
+core, so play goes on from a restored state as a replay will.
+
+`RUN` with `replay=<recording>` plays it again: the recording's options,
+ports, disc and zone in place of the launcher's, its state loaded after the
+warmup (one frame longer when the recording began on a run of the other
+parity), the core told each frame is shown or not as the recording's was,
+and answered from the recorded buttons whatever the pads hold
+(MENU and Select's fast forward still work; fast, the core draws every
+frame the recording's drew), each picture's hash compared,
+the game ended at the recording's end as if the player quit. A replay runs
+on a copy of the core's file (`/tmp/diatom-replay`), loaded apart from the
+one the player's games run on, with a save folder of its own there. It reads
+no battery save and writes none, takes no state from the launcher and writes
+none, loads no achievements and keeps no rewind; `SETOPT`, `SETDISC`,
+`SAVE`, `LOAD` and `SETCHEEVOS` are refused. The port records it as
+`<game> (replay)`, its summary adding `replay=1`, `replay_of=`,
+`replay_frames=`, `replay_compared=` and `desync_frame=` (the first frame
+whose picture differed, or `none`).
+
+While either runs, diatom's own `time()` answers the core's code with the
+recording's clock plus the frames played at the game's rate, and everyone
+else with the real time; the ARC-S's link exports it
+(`--export-dynamic-symbol=time`) so the cores find it before libc's.
+
+Without a launcher, `DIATOM_REPLAY=<recording>` replays one,
+`DIATOM_REPLAY_RECORD=<recording>` records on a port that records nothing,
+and `DIATOM_REPLAY_PRESS` holds buttons down in it: for tests.
+
+- **Ours:** `src/rikugame_replay.[ch]` (the format in the header's head);
+  `rg_ports_device` and `rg_ports_replay` (`src/rikugame_ports.[ch]`);
+  `rg_disc_state`, `rg_disc_path` and `rg_disc_replay`
+  (`src/rikugame_disc.[ch]`); in `port/arcs.c`, `diatom_port_recording`,
+  `diatom_port_replay`, `diatom_port_replay_result` and the summary's lines.
+- **Hooks:** in `src/main.c`, `rg_replay_run` and the session's paths at
+  `RUN`, `rg_replay_failed` after `diatom_env_bind`, `rg_replay_started`
+  after the ports, `rg_replay_begin` after the warmup, `rg_replay_turn`,
+  `rg_replay_frame` (whose `told` goes to `diatom_env_frame_shown`) and
+  `rg_replay_ran` in the frame loop, `rg_replay_video`
+  in `diatom_on_video`, `rg_replay_reset` at both resets, `SETCHEEVOS`,
+  `rg_replay_stop` at the game's end and after `run_session`. In
+  `src/env.c`, `rg_replay_polled`, `rg_replay_latched` and
+  `rg_replay_input` in the input callbacks, `rg_replay_save_dir`,
+  `rg_replay_bind` in `diatom_env_bind`. In `src/save.c`, `rg_replay_on` in
+  `diatom_save_init` and `diatom_state_save`, `rg_replay_holds` and
+  `rg_replay_loaded` in `diatom_state_load`. In `src/options.c`,
+  `rg_replay_holds` in `diatom_options_set`, and `diatom_options_at`
+  (`src/diatom.h`). `replay` in `diatom_msg` and `src/proto.c`. The three
+  port hooks in `include/diatom_port.h`. `REPLAY_REQUEST_FILE` in
+  `port/arcs_shared.h`, for the launcher. The link flag and `check-replay`
+  in the `Makefile`.
+- **Checks:** `make check-replay` (`test/replay_test.c`): a made-up core
+  whose state and picture follow everything a recording keeps is recorded
+  through buttons, an option change, a multitap, a reset, a state loaded,
+  unshown frames, a rewind and a disc swap; the file is read for each kind
+  of line; a replay on the core started afresh, with other options and
+  buttons held, ends on the same frame in the same state with every hash
+  the same; a changed button is told apart, another core's recording
+  refused, and the recorder's state loads as diatom's own.
 
 ## The disc mark
 

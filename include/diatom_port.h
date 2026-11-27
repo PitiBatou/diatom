@@ -144,6 +144,18 @@ typedef struct {
 } diatom_perf_turn;
 void diatom_port_perf_turn(const diatom_perf_turn *t);
 
+/* RikuGame: a game's play recorded and replayed (src/rikugame_replay.h). The
+ * recording the port has open: an id that changes with each recording, 0
+ * for none, and its path without an extension in `base` when `cap` is not 0;
+ * the game's input is recorded beside it. Optional: the weak default has
+ * none, and nothing is recorded. */
+unsigned diatom_port_recording(char *base, size_t cap);
+/* RikuGame: a replay of the recording named began, or (NULL) ended; and
+ * before it ends, the frames played, the pictures compared and the first
+ * frame whose picture differed, -1 for none. Optional. */
+void diatom_port_replay(const char *of);
+void diatom_port_replay_result(long frames, long compared, long desync);
+
 /* RikuGame: a core's disc drive light (src/rikugame_disc.h), on while it
  * reads; for a port's disc mark. Optional: the weak default lets it be. */
 void diatom_port_disc_led(bool on);

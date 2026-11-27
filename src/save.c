@@ -29,6 +29,7 @@
 
 #include "cheevos.h"
 #include "diatom.h"
+#include "rikugame_replay.h"   /* RikuGame */
 
 /* Long enough that a churning game is not writing constantly, short enough
  * that a hard power cut cannot cost much. Graceful shutdown is covered
@@ -145,6 +146,7 @@ bool diatom_save_init(diatom_core *c, const char *save_dir, const char *rom_path
 	FILE *f;
 
 	if (!c->get_memory_data || !c->get_memory_size || !rom_path) return true;
+	if (rg_replay_on()) return true;   /* RikuGame: a replay reads no battery save and writes none */
 
 	g_sram_size = c->get_memory_size(RETRO_MEMORY_SAVE_RAM);
 	g_sram      = c->get_memory_data(RETRO_MEMORY_SAVE_RAM);
@@ -254,6 +256,7 @@ bool diatom_state_save(diatom_core *c, const char *path)
 	bool     ok;
 
 	if (!c->serialize_size || !c->serialize || !path) return false;
+	if (rg_replay_on()) return false;   /* RikuGame: a replay writes no state */
 
 	/* Called immediately before every serialize, never cached. Measured: mGBA
 	 * moved 528448 to 462912 within 600 frames of Golden Sun while reporting
@@ -347,6 +350,7 @@ bool diatom_state_load(diatom_core *c, const char *path)
 	bool     ok;
 
 	if (!c->unserialize || !path) return false;
+	if (rg_replay_holds()) return false;   /* RikuGame: a replay loads only its recording's */
 	f = fopen(path, "rb");
 	if (!f) return false;                     /* absent is not an error */
 
@@ -395,5 +399,6 @@ bool diatom_state_load(diatom_core *c, const char *path)
 	 * progress nobody made, and a call site added later would inherit the
 	 * fix instead of having to remember it. */
 	if (ok) diatom_cheevos_runtime_reset();
+	if (ok) rg_replay_loaded();   /* RikuGame: a recording keeps the state loaded */
 	return ok;
 }

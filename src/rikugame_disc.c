@@ -7,6 +7,7 @@
 #include "diatom.h"
 #include "diatom_port.h"
 #include "libretro.h"
+#include "rikugame_replay.h"
 
 __attribute__((weak)) void diatom_port_disc_led(bool on) { (void)on; }
 __attribute__((weak)) void diatom_port_disc_side(int side) { (void)side; }
@@ -133,6 +134,10 @@ void rg_disc_set(int index, const char *path)
 {
 	const struct retro_disk_control_ext_callback *c = cb();
 
+	if (rg_replay_holds()) {   /* the recording's discs stay */
+		rg_disc_emit();
+		return;
+	}
 	if (!g_running) {
 		g_want = index;
 		snprintf(g_want_path, sizeof g_want_path, "%s", path ? path : "");
@@ -170,4 +175,32 @@ void rg_disc_reset(void)
 	diatom_port_disc_side(0);
 	tray_close();
 	g_running = false;
+}
+
+bool rg_disc_state(bool *open, unsigned *index)
+{
+	const struct retro_disk_control_ext_callback *c = cb();
+
+	if (!g_running || !c) return false;
+	*open = c->get_eject_state ? c->get_eject_state() : g_tray_open;
+	*index = c->get_image_index();
+	return true;
+}
+
+void rg_disc_path(unsigned index, char *path, size_t cap)
+{
+	const struct retro_disk_control_ext_callback *c = cb();
+
+	if (cap) path[0] = '\0';
+	if (c && c->get_image_path && cap && !c->get_image_path(index, path, cap)) path[0] = '\0';
+}
+
+void rg_disc_replay(int open, int index)
+{
+	const struct retro_disk_control_ext_callback *c = cb();
+
+	if (!g_running || !c) return;
+	if (open >= 0) c->set_eject_state(open != 0);
+	if (index >= 0 && !c->set_image_index((unsigned)index))
+		fprintf(stderr, "diatom: replay: the core refused disc %d\n", index + 1);
 }

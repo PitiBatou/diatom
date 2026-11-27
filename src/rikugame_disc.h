@@ -20,6 +20,7 @@
 #define RIKUGAME_DISC_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #define RG_DISC_LED  1
@@ -41,7 +42,8 @@ void rg_disc_before_load(void);
 /* The game is running: DISCS when it has more than one */
 void rg_disc_started(void);
 
-/* SETDISC: a disc for the game running, or for the next to start */
+/* SETDISC: a disc for the game running, or for the next to start. Not during
+ * a replay. */
 void rg_disc_set(int index, const char *path);
 
 /* DISC: DISCS again, or "DISCS\tcount=0" for a game on one disc */
@@ -52,5 +54,15 @@ void rg_disc_tick(uint64_t now_us);
 
 /* A game's end: the light goes out, a tray still open closes */
 void rg_disc_reset(void);
+
+/* For a recording (src/rikugame_replay.h): whether the tray is open and
+ * which disc is in, false for a core with no disc control; a disc's path,
+ * "" when the core doesn't say */
+bool rg_disc_state(bool *open, unsigned *index);
+void rg_disc_path(unsigned index, char *path, size_t cap);
+
+/* For a replay: the tray opened (1) or closed (0), a disc put in, each as the
+ * recording has it and at once; -1 leaves that one be */
+void rg_disc_replay(int open, int index);
 
 #endif

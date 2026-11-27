@@ -7,6 +7,7 @@
 
 uint64_t diatom_port_now_us(void) { return 0; }
 void diatom_cheevos_runtime_reset(void) {}
+bool rg_replay_on(void) { return false; }
 
 static int fails;
 

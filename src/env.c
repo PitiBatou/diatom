@@ -16,6 +16,7 @@
 #include "cheevos.h"
 #include "diatom.h"
 #include "rikugame_disc.h"   /* RikuGame: the drive light and disc control */
+#include "rikugame_replay.h" /* RikuGame: play recorded and replayed */
 
 #define MASK(x) ((x) & 0xffff)   /* experimental commands carry 0x10000 */
 
@@ -306,7 +307,7 @@ static bool env_cb(unsigned cmd, void *data)
 		*(const char **)data = g_policy->system_dir;
 		return g_policy->system_dir != NULL;
 	case MASK(RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY):
-		*(const char **)data = g_policy->save_dir;
+		*(const char **)data = rg_replay_save_dir(g_policy->save_dir);   /* RikuGame: a replay's own */
 		return g_policy->save_dir != NULL;
 
 	/* ---- core options ---------------------------------------------------- */
@@ -400,6 +401,7 @@ static void cb_input_poll(void)
 {
 	diatom_port_input_poll();
 	turbo_tick();
+	rg_replay_polled();   /* RikuGame: the buttons a recording or a replay holds */
 }
 
 /* Canonical button names. The protocol speaks these, never retropad numbers,
@@ -697,6 +699,9 @@ static int16_t cb_input_state(unsigned port, unsigned device,
 	int b;
 
 	(void)index;
+	/* RikuGame: a recording answers from the buttons it took, a replay from
+	 * the recording's (src/rikugame_replay.h) */
+	if (rg_replay_latched()) return rg_replay_input(port, device, index, id);
 	/* RikuGame: players 2-4 go through identity mapping */
 	if (port >= 1 && port <= 3 && device == RETRO_DEVICE_JOYPAD) {
 		uint32_t p = diatom_port_input_state_player((int)port);
@@ -823,6 +828,7 @@ void diatom_env_bind(diatom_core *c, diatom_policy *p, diatom_port_caps *caps)
 	 * options from inside that call, and they must land in its own table. */
 	diatom_options_bind(c);
 	rg_disc_bind(c);   /* RikuGame: its disc control, kept as its options are */
+	rg_replay_bind(c, cb_input_state);   /* RikuGame: a replay's options, ports and disc */
 
 	c->set_environment(env_cb);
 	c->set_video_refresh(cb_video);

@@ -5,6 +5,7 @@
 
 #include "cheevos.h"
 #include "rewind.h"
+#include "rikugame_replay.h"
 
 /* ---- the codec: XOR, zero runs coded ------------------------------------ */
 
@@ -192,6 +193,7 @@ bool diatom_rewind_start(diatom_core *c)
 	if (!env_int("DIATOM_REWIND", 1) || !c->serialize_size || !c->serialize ||
 	    !c->unserialize)
 		return false;
+	if (rg_replay_on()) return false;   /* a replay only plays forwards */
 	n = c->serialize_size();
 	if (!n || n > max_kb * 1024) {
 		printf("diatom: rewind off, a state is %zu KB\n", n / 1024);

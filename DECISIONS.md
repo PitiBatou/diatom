@@ -209,6 +209,66 @@ each choice. RIKUGAME.md maps where we differ from upstream; RECORDS.md
   (unshown 77.9 ms); with the estimate held, 1.16x over the second of the
   stall and 1.50x after.
 
+## Play recorded and replayed
+
+- **Recorded with the performance recording, replayed in the real diatom**
+  (Bap, 2026-11-27): a benchmark that is the player's own play, on the
+  device's screen, sound and governor, and the same file read by the
+  Saturn's headless bench.
+- **Buttons as the core was answered, not the pads.** Asked through
+  `cb_input_state` for the RetroPad's 16 ids on each port, before the frame
+  and at each input poll, so the launcher's map, turbo, suppression and the
+  given Select are in them. While recording the core is answered from what
+  was taken, so the file is what it saw even when a pad moves between two of
+  its questions.
+- **The core told a frame is shown as the recording's was.** What a core
+  leaves out of an unshown frame is its own business (Yabanjin has an option
+  for its sprites, `yabanjin_frameskip_sprites`), so a frame fast forward
+  ran unshown runs unshown in the replay, at whatever speed the replay runs.
+- **Each state taken is loaded straight back.** Yabanjin 0.5.2 on the
+  ARC-S, Astal from power-on, 2400 frames with scripted presses
+  (2026-11-27): replayed from a state the recorded game had only saved, 2 of
+  38 pictures differed from the recording's (the first at frame 1140), the
+  same two in two replays in diatom and one in the headless bench; with the
+  state loaded back as it was taken, all 38 were the same in both. A core's
+  state doesn't hold all a running core does, so both sides go on from the
+  restored one.
+- **The warmup a frame longer for a recording begun on an even run.**
+  Burning Rangers, 4500 frames from power-on (2026-11-27): in diatom all 66
+  pictures were the recording's; in the headless bench, which loaded the
+  state with no frame run before it, 11 differed, every one a 704x448
+  interlaced picture, and none once it ran diatom's three warmup frames
+  first. Yabanjin keeps the field it weaves from outside its state, and it
+  alternates each run. So the head has the core's runs before the recording
+  (counted by its input polls), and a replay runs one more warmup frame when
+  their parity differs from its own. A recording begun at run 2004, 2999
+  frames with 43 interlaced pictures: all the same in both.
+- **No hash of frame 0.** In that recording frame 0 alone differed, in both:
+  the replay's first picture after its state was still 320x224, the size of
+  the warmup's, where the recorded game's was the game's own.
+- **A replay's core is a copy of the file, loaded apart.** Yabanjin asks for
+  the save folder once, at `retro_init`, and writes the game's backup RAM
+  there itself a second after the game writes it, and at unload: on the
+  resident core a replay would put the recording's saves over the player's.
+  A copy at another path is another library to the dynamic linker (a link to
+  the same file is not), so it starts as new, takes the replay's folder
+  whenever it asks, and carries nothing over from the games played before.
+  It takes one of the 16 resident places for each core replayed.
+- **The clock by frames, for the core alone.** Yabanjin's SMPC reads
+  `time(NULL)` at each status request. diatom's own `time()` answers a
+  caller inside the core's file (`dladdr` on the return address) with the
+  recording's clock plus frames over the game's rate; the port's file names
+  and everything else keep the real time. The device's ld (binutils 2.44)
+  takes `--export-dynamic-symbol=time`.
+- **The picture hashed as the core gave it,** before the NTSC look, every
+  60 shown frames: a replay under another look or on another screen still
+  compares. 64 bits over 8-byte words; a 704x480 frame is 676 KB.
+- **States written by a thread.** A Saturn state is 10 MB; taken on the
+  frame loop, written off it.
+- **Text, one line an event.** Read by diatom, TortOS (the head), the
+  workspace's bench and the Saturn's headless one; a recording cut short by
+  a power-off still replays to its last line.
+
 ## Rewind
 
 - **One capture per host turn, even in fast forward.** Each save cost Snes9x

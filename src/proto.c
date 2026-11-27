@@ -250,6 +250,9 @@ static void parse_line(char *line, diatom_msg *out)
 		 * the launcher already passes paths for save states. */
 		else if (!strcmp(field, "cheevos"))
 			snprintf(out->cheevos, sizeof out->cheevos, "%s", v);
+		/* RikuGame: a recording to replay, its path without an extension */
+		else if (!strcmp(field, "replay"))
+			snprintf(out->replay, sizeof out->replay, "%s", v);
 		else if (!strcmp(field, "console")) out->console = (int)strtol(v, NULL, 10);
 		else if (!strcmp(field, "key"))  snprintf(out->key,   sizeof out->key,   "%s", v);
 		else if (!strcmp(field, "value"))snprintf(out->value, sizeof out->value, "%s", v);

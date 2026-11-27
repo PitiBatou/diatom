@@ -63,6 +63,10 @@ static const unsigned char bright_ladder[] = {
  *                        "1" a disc, "2" the Famicom Disk System's card.
  *                        TortOS writes it before each game and on a change;
  *                        Diatom's port reads it twice a second.
+ *   REPLAY_REQUEST_FILE  a recording to replay: its path without an extension,
+ *                        on one line. A benchmark writes it from outside;
+ *                        TortOS takes it at the shelf, removes it and starts
+ *                        the recording's game as a replay (RUN's replay=).
  *
  * The controllers' four files (/tmp/arcs-pads*) are in arcs_pads_rules.h. */
 #define LEVELS_FILE          "/tmp/arcs-levels"
@@ -75,6 +79,7 @@ static const unsigned char bright_ladder[] = {
 #define HDMI_MOVED_FILE      "/tmp/arcs-hdmi-moved"
 #define PERF_FILE            "/tmp/arcs-perf"
 #define DISC_FILE            "/tmp/arcs-disc"
+#define REPLAY_REQUEST_FILE  "/tmp/arcs-replay-request"
 
 /* Writes text to path.new and renames it over path, so a reader sees the old
  * file or the new one, never part of one. False on any failure, the old file
