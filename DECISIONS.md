@@ -11,7 +11,8 @@ each choice. RIKUGAME.md maps where we differ from upstream; RECORDS.md
   already takes 10.5.
 - **The panel's colour matrix costs nothing measurable:** 8.69 ms a frame
   with it, 8.86 without, the same within noise (tuned by eye and measured
-  2026-10-07).
+  2026-10-07). The ARC-S's image carries no `/etc/panel-color`, so no
+  colours are corrected there; none have looked off.
 - **The scanout format is ARGB8888**; anything else was refused with EINVAL.
 - **HDMI asks for 60 Hz**, matching TortOS: SDL's size-only choice had lit
   1080p30 and 720p50 on an LG TV (2026-11-09).
@@ -30,8 +31,8 @@ each choice. RIKUGAME.md maps where we differ from upstream; RECORDS.md
   2026-11-07). Without the retry, the sound fell back to the speaker until
   TortOS retried 5 s later.
 - **The volume windows match TortOS's** (its DECISIONS.md, Sound): the Pixel
-  2's, provisional on the ARC-S. Kept as attenuation from raw 255, as the
-  launcher's shared ladder arithmetic was written that way.
+  2's, checked on the ARC-S (2026-11-14). Kept as attenuation from raw 255,
+  as the launcher's shared ladder arithmetic was written that way.
 
 ## Input
 
@@ -46,8 +47,8 @@ each choice. RIKUGAME.md maps where we differ from upstream; RECORDS.md
   handler saw it (2026-08-30).
 - **The Saturn's players 2-4 ports start empty and are plugged in on a claim:**
   with a joypad on every port, Virtual On's device select waited for Start on
-  port 2 as well, as a Saturn with two pads would (2026-11-19). Saturn only for
-  now; the other systems are meant to follow, each after a multiplayer test.
+  port 2 as well, as a Saturn with two pads would (2026-11-19). Saturn only:
+  on the other systems every port is a joypad from the start.
 
 ## Performance overlay
 
@@ -112,16 +113,12 @@ each choice. RIKUGAME.md maps where we differ from upstream; RECORDS.md
   | 256x224 | snes_ntsc | 3.85 M | 1.36 M | 2.8x |
   | 512x224 | snes_ntsc, hi-res | 6.02 M | 2.05 M | 2.9x |
   | 704x480 | snes_ntsc, hi-res | 17.71 M | 6.01 M | 2.9x |
-
-  Not timed on the device when written: `test/ntsc_bench.c` is for that.
 - **32-bit table entries.** His `unsigned long` is 64 bits on aarch64, and
   his blitters read nothing above bit 31 (the sums wrap the same way and the
-  clamp and pack look no higher), so the tables are repacked: md_ntsc's 128
-  KB to 74 KB, snes_ntsc's 8 MB to 5.1 MB. Cachegrind's model of a 32 KB L1
-  and a 512 KB last level, on noise, the worst case: L1 misses a 320x224
-  frame 176 k to 91 k, last-level misses a 256x224 frame 142 k to 101 k. On
-  a game-like frame the tables stay in the cache either way and the misses
-  left are the frame's own bytes.
+  clamp and pack look no higher), so the tables are repacked: snes_ntsc's
+  8 MB to 5.1 MB. Cachegrind's model of a 32 KB L1 and a 512 KB last level,
+  on noise, the worst case: last-level misses a 256x224 frame 142 k to
+  101 k.
 - **Vector types, not NEON intrinsics.** The same source is NEON on the
   devices and SSE on a PC, so `make check-ntsc` on the PC tests the code the
   device runs; the aarch64 build passed the same test under qemu-user. NEON's
@@ -147,14 +144,14 @@ each choice. RIKUGAME.md maps where we differ from upstream; RECORDS.md
   7 7 7 7 15 15 15 15 24 ...), with every signal, from his blitters and the
   kernels alike. The logo's frame from Yabanjin has 248 colours, 58 after
   that index. Not the RGB565 output: a flat 15-bit colour fits it exactly.
-  `md_ntsc_init_rgb15` makes his table for all 32768 colours (4.7 MB in our
+  `md_ntsc_init_rgb15` makes his table for all 32768 colours (4.2 MB in our
   order, 8.4 MB more while it is made, about half of snes_ntsc's time to
   make); the kernel's loop is the same (1.46 M instructions at 320x240).
   What it costs is the cache: cachegrind's model (32 KB L1, 512 KB last
   level), last-level misses a 320x240 frame, 512 colours then 15-bit: the
   logo 0 and 1.6 k; a game's title screen 30 and 94; ramps through 4800
   colours, shaded polygons at their worst, 2.2 k and 18.5 k; noise 4 k and
-  135 k. Not timed on the device when written (`ntsc-bench fill=shaded`).
+  135 k.
 - **The whole table's lines asked for ahead** (2026-11-26). On the ARC-S at
   1.8 GHz the 15-bit table cost Burning Rangers' hangar (352x224, 2591
   colours) 2.22 ms a frame against 1.01 with 512 colours, shaded ramps 2.13
@@ -274,7 +271,7 @@ each choice. RIKUGAME.md maps where we differ from upstream; RECORDS.md
 - **One capture per host turn, even in fast forward.** Each save cost Snes9x
   about 1.5 ms; fast forward runs several frames a turn.
 - **Cost:** measured headless 2026-11-07, saving and coding at most about 2
-  ms a frame outside the PlayStation, whose 4.5 MB state is over the 2 MB
+  ms a frame outside the PlayStation, whose state (4,352 KB) is over the 2 MB
   limit, so rewind is off there.
 
 ## Cores
@@ -285,6 +282,6 @@ each choice. RIKUGAME.md maps where we differ from upstream; RECORDS.md
 ## Port hooks
 
 - **Weak defaults stay beside their callers** (`main.c`, `env.c`,
-  `levels.c`). Moving them into one file would edit upstream files and cost
-  a conflict on every merge; `grep -rn 'weak' src` lists the whole optional
-  surface (review 2026-11-12, B6).
+  `levels.c`, or our own files). Moving them into one file would edit
+  upstream files and cost a conflict on every merge; `grep -rn 'weak' src`
+  lists the whole optional surface.
