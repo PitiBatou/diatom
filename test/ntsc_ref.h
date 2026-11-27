@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: LGPL-2.1-or-later */
 /* The NTSC look as blargg's own blitters draw it (vendor/blargg), the
  * reference src/rikugame_ntsc.c's kernels are compared with and timed
  * against. One row filter and one table set per width, chosen as

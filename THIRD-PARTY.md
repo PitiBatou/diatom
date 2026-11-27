@@ -71,6 +71,9 @@ ReARMed and Yabanjin.
   entries, his clamp and his RGB565 packing, four and eight pixels at a
   time. His files are not changed for it; `make check-ntsc` compares the two.
   A work based on his blitters, the file is under the LGPL 2.1 or later too.
+- `test/ntsc_ref.h`, the reference the kernels are compared with and timed
+  against, carries his `md_ntsc_blit` line for line, its pixels looked up in
+  the 15-bit table; it is under the LGPL 2.1 or later too.
 
 ## Libraries it links
 
@@ -80,3 +83,9 @@ and, on each device, the system's ALSA and graphics libraries (OpenGL ES and
 EGL), all provided by the system it runs on: on the GKD Pixel 2 and the TrimUI
 Brick that is plastron, whose package list on a card is
 `Licenses/plastron-packages.md`.
+
+## SDL2_ttf (RG ARC-S only)
+
+The ARC-S port links SDL2_ttf, with FreeType beneath it, for the performance
+overlay's text. Neither is carried here: plastron provides both, and its
+package list gives their licenses.
