@@ -306,8 +306,9 @@ libretro's disk control interface, the old one and the extended one (version
 1), kept for each core as its options are, since cores stay loaded. Once a
 game runs on more than one disc (an .m3u) diatom says `DISCS` (count, the
 disc in, its path); `SETDISC index=` during a game opens the tray, puts that
-disc in, and closes the tray after a second of play (`RG_DISC_TRAY_US`),
-long enough for the game to see it open. `SETDISC` between games, with the
+disc in, and closes the tray after a second of play (`RG_DISC_TRAY_US`; a
+turn counts for at most `RG_DISC_TURN_MAX_US`, so the in-game menu's time is
+none), long enough for the game to see it open. `SETDISC` between games, with the
 disc's `path=`, is the disc the next game starts on (`set_initial_image`),
 for a game resumed from a state made on a later disc. `DISC` asks for
 `DISCS` again; a game on one disc is `DISCS count=0`. TortOS chooses (its

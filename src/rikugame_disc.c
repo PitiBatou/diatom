@@ -34,7 +34,8 @@ static bool     g_running;        /* a game is loaded and has started */
 static int      g_want = -1;      /* the disc the next game starts on */
 static char     g_want_path[1024];
 static bool     g_tray_open;      /* opened by a choice, closing after its time */
-static uint64_t g_tray_since;     /* the first turn after the choice; 0 until then */
+static uint64_t g_tray_last;      /* the last turn's time; 0 before the first */
+static uint64_t g_tray_played;    /* the play added up since the choice */
 
 static const struct retro_disk_control_ext_callback *cb(void)
 {
@@ -127,7 +128,7 @@ static void tray_close(void)
 
 	if (g_tray_open && c) c->set_eject_state(false);
 	g_tray_open = false;
-	g_tray_since = 0;
+	g_tray_last = g_tray_played = 0;
 }
 
 void rg_disc_set(int index, const char *path)
@@ -150,7 +151,7 @@ void rg_disc_set(int index, const char *path)
 	if ((unsigned)index != c->get_image_index()) {
 		if (!c->get_eject_state || !c->get_eject_state()) c->set_eject_state(true);
 		g_tray_open = true;
-		g_tray_since = 0;
+		g_tray_last = g_tray_played = 0;
 		if (!c->set_image_index((unsigned)index)) {
 			fprintf(stderr, "diatom: the core refused disc %d\n", index + 1);
 			tray_close();
@@ -164,9 +165,14 @@ void rg_disc_set(int index, const char *path)
 
 void rg_disc_tick(uint64_t now_us)
 {
+	uint64_t d;
+
 	if (!g_tray_open) return;
-	if (!g_tray_since) g_tray_since = now_us ? now_us : 1;
-	else if (now_us - g_tray_since >= RG_DISC_TRAY_US) tray_close();
+	/* Play, not time: a longer step is the in-game menu's, or a stall */
+	d = g_tray_last ? now_us - g_tray_last : 0;
+	g_tray_last = now_us ? now_us : 1;
+	g_tray_played += d < RG_DISC_TURN_MAX_US ? d : RG_DISC_TURN_MAX_US;
+	if (g_tray_played >= RG_DISC_TRAY_US) tray_close();
 }
 
 void rg_disc_reset(void)

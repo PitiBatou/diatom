@@ -92,11 +92,20 @@ int main(void)
 	rg_disc_set(0, "");
 	CHECK(g_index == 0 && g_ejected, "disc 1 not in, or the tray not open");
 	CHECK(!strcmp(last(), "DISCS\tcount=3\tindex=0\tpath=/roms/Game (Disc 1).chd"), "after: %s", last());
-	rg_disc_tick(5000000);                      /* the first turn after RESUME */
-	rg_disc_tick(5000000 + RG_DISC_TRAY_US - 1);
-	CHECK(g_ejected, "the tray closed before its time");
-	rg_disc_tick(5000000 + RG_DISC_TRAY_US);
-	CHECK(!g_ejected && g_eject_calls == 2, "the tray did not close (%d calls)", g_eject_calls);
+	{
+		uint64_t t = 5000000, played = 0;   /* the first turn after RESUME */
+
+		rg_disc_tick(t);
+		/* 0.3 s of play, then the menu again for 5 s: its time is no play */
+		for (; played < 300000; played += 10000) rg_disc_tick(t += 10000);
+		rg_disc_tick(t += 5000000);
+		played += RG_DISC_TURN_MAX_US;
+		CHECK(g_ejected, "the tray closed during the menu");
+		for (; played < RG_DISC_TRAY_US - 10000; played += 10000) rg_disc_tick(t += 10000);
+		CHECK(g_ejected, "the tray closed before its time");
+		rg_disc_tick(t += 10000);
+		CHECK(!g_ejected && g_eject_calls == 2, "the tray did not close (%d calls)", g_eject_calls);
+	}
 
 	/* The same disc again: nothing moves */
 	g_eject_calls = 0;

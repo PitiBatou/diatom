@@ -26,6 +26,7 @@
 #define RG_DISC_LED  1
 #define RG_DISC_SIDE 2
 #define RG_DISC_TRAY_US 1000000
+#define RG_DISC_TURN_MAX_US 100000   /* the most one turn counts as play */
 
 /* The core's set_led_state */
 void rg_disc_led(int led, int state);
@@ -49,7 +50,7 @@ void rg_disc_set(int index, const char *path);
 /* DISC: DISCS again, or "DISCS\tcount=0" for a game on one disc */
 void rg_disc_emit(void);
 
-/* Each turn of the frame loop: closes the tray once its time is up */
+/* Each turn of the frame loop: closes the tray once its time of play is up */
 void rg_disc_tick(uint64_t now_us);
 
 /* A game's end, or a game that never started: the light goes out, a tray
