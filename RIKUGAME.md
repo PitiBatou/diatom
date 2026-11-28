@@ -310,7 +310,8 @@ Disc row) and remembers the disc last in.
   `rg_disc_bind` in `diatom_env_bind`; `rg_disc_before_load` between
   `retro_init` and the load in `src/core.c`; `rg_disc_started` after the
   save and state, `rg_disc_tick` each turn, `DISC` and `SETDISC` in
-  `state_plane_msg` and `rg_disc_reset` at the end, in `src/main.c`; the two
+  `state_plane_msg` and `rg_disc_reset` at the end and after each `RUN` (a
+  disc asked for a game that never started is forgotten), in `src/main.c`; the two
   verbs in `src/proto.c` and `src/diatom.h`.
 - **Checks:** `make check-discs` (`test/discs_test.c`: the starting disc, a
   swap, the tray closing after a second of play and not before, one
@@ -418,12 +419,13 @@ options. TortOS sends them as made-up options, `rikugame_port<N>=<device>`,
 which `diatom_options_set` hands to `src/rikugame_ports.c` before the core's
 options see them. At load, after ports 1 to 3 are made joypads, the devices
 asked for are set (`rg_ports_start`), and they are forgotten when the game
-ends (`rg_ports_stop`). Nestopia's, Beetle SuperGrafx's, PCSX ReARMed's and
+ends or fails to start (`rg_ports_stop`). Nestopia's, Beetle SuperGrafx's, PCSX ReARMed's and
 Yabanjin's adapters (`yabanjin_multitap_port1`) are core options and need
 nothing here.
 
 - **Ours:** `src/rikugame_ports.[ch]`.
-- **Hooks:** two calls in `src/main.c`, one in `src/options.c`.
+- **Hooks:** two calls in `src/main.c` around the game and `rg_ports_stop`
+  after each `RUN`, one call in `src/options.c`.
 - **Checks:** none.
 
 ## The NTSC look for the 32X, PC Engine, PlayStation and Saturn
@@ -455,7 +457,8 @@ tables are made at load and when the signal changes, never on a game frame.
   `test/ntsc_bench.c`.
 - **Hooks:** `md_ntsc_init_rgb15`, added to `vendor/blargg/md_ntsc.[ch]`;
   `diatom_on_video`, which leaves a filtered frame uncopied, and the core's
-  name at load and at the game's end (`src/main.c`); `diatom_options_set`
+  name at load and at the game's end, and `rg_ntsc_stop` after each `RUN`
+  (`src/main.c`); `diatom_options_set`
   (`src/options.c`); `check-ntsc` and `$(BUILD)/ntsc-bench` (`Makefile`).
 - **Checks:** `make check-ntsc` draws every family, signal and width with
   his blitters and with the kernels (noise, every colour at every place in a

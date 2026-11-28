@@ -266,6 +266,14 @@ each choice. RIKUGAME.md maps where we differ from upstream; RECORDS.md
   workspace's bench and the Saturn's headless one; a recording cut short by
   a power-off still replays to its last line.
 
+## A game that never started
+
+- **Its ports, NTSC look and starting disc are dropped after the `RUN`,**
+  as its options are (2026-11-28). They were dropped at a game's end only:
+  on the desktop, `SETOPT rikugame_port1=257`, a `RUN` whose ROM is missing,
+  then a `RUN` with nothing sent gave the second game device 257 on port 1.
+  TortOS sends `rikugame_port<N>` for the SNES and Mega Drive shelves only.
+
 ## Battery saves
 
 - **The writer's flags cleared at each game's start** (2026-11-28). Three

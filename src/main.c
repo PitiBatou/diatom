@@ -2379,7 +2379,13 @@ int main(int argc, char **argv)
 			sn.mode   = start_mode;
 			sn.filter = start_filter;
 			run_session(&sn);   /* its own ERROR/EXIT is the report */
-			rg_replay_stop();   /* RikuGame: also when the game never started */
+			/* RikuGame: also when the game never started, so what the launcher
+			 * sent for it (a multitap, the NTSC look, a starting disc) doesn't
+			 * wait for the next game */
+			rg_replay_stop();
+			rg_ports_stop();
+			rg_ntsc_stop();
+			rg_disc_reset();
 
 			/* The options the launcher sent were for THAT game. Cores are
 			 * resident and several systems share one, so a value left

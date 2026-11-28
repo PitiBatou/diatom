@@ -175,6 +175,8 @@ void rg_disc_reset(void)
 	diatom_port_disc_side(0);
 	tray_close();
 	g_running = false;
+	g_want = -1;
+	g_want_path[0] = '\0';
 }
 
 bool rg_disc_state(bool *open, unsigned *index)

@@ -52,7 +52,8 @@ void rg_disc_emit(void);
 /* Each turn of the frame loop: closes the tray once its time is up */
 void rg_disc_tick(uint64_t now_us);
 
-/* A game's end: the light goes out, a tray still open closes */
+/* A game's end, or a game that never started: the light goes out, a tray
+ * still open closes, and a disc asked for the next game is forgotten */
 void rg_disc_reset(void);
 
 /* For a recording (src/rikugame_replay.h): whether the tray is open and
