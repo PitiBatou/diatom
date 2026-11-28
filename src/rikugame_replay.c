@@ -596,7 +596,10 @@ static const char *rp_read(const char *base)
 	g_rp.runs = -1;
 	if (strncmp(g_rp.text, "diatom-input 1\n", 15)) return "not a recording this diatom reads";
 	for (line = g_rp.text + 15; line && *line; line = next) {
-		if ((next = strchr(line, '\n'))) *next++ = '\0';
+		/* A last line with no end was cut short as it was written: left out,
+		 * as its frame, buttons or hash may be cut too */
+		if (!(next = strchr(line, '\n'))) break;
+		*next++ = '\0';
 		if (head && !strcmp(line, "begin")) { head = false; continue; }
 		if (!(head ? rp_header(line) : rp_line(line))) return "no memory for the recording";
 	}

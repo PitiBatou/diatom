@@ -270,7 +270,9 @@ each choice. RIKUGAME.md maps where we differ from upstream; RECORDS.md
   frame loop, written off it.
 - **Text, one line an event.** Read by diatom, TortOS (the head), the
   workspace's bench and the Saturn's headless one; a recording cut short by
-  a power-off still replays to its last line.
+  a power-off still replays to its last whole line. A last line without its
+  end is left out: `e 200` cut to `e 20` ended a replay at frame 20, and a
+  cut hash would count as a picture that differs (2026-11-28).
 
 ## A game that never started
 
