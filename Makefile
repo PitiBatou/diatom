@@ -133,6 +133,14 @@ $(STUB): test/stubcore.c
 	$(CC) -std=gnu11 -Wall -Wextra -Wno-unused-parameter -O2 -Isrc \
 	      -shared -fPIC -o $@ $< -lm
 
+# RikuGame: a core with a battery and a file of its own, for check-saves
+# (test/batterycore.c)
+BATTERY := $(BUILD)/batterycore.so
+
+$(BATTERY): test/batterycore.c
+	@mkdir -p $(BUILD)
+	$(CC) -std=gnu11 -Wall -Wextra -O2 -Isrc -shared -fPIC -o $@ $<
+
 run-stub: $(BIN) $(STUB)
 	./$(BIN) --core $(STUB)
 
@@ -150,8 +158,8 @@ $(BUILD)/%.o: %.c
 # backend exists. Cheap to check, so check it.
 # Mechanical checks, each guarding a rule that decays the moment nothing fails
 # when it is broken: check-seam has held since day one for exactly that reason.
-# RikuGame: check-replay
-check: check-seam check-cheevos check-proto check-port check-stateplane check-rewind check-hotkeys check-perf check-disc check-discs check-options check-protosend check-padrules check-shared check-ntsc check-replay
+# RikuGame: check-replay, check-saves
+check: check-seam check-cheevos check-proto check-port check-stateplane check-rewind check-hotkeys check-perf check-disc check-discs check-options check-protosend check-padrules check-shared check-ntsc check-replay check-saves
 
 # RikuGame: every check, none skipped. `check` stays instant and offline,
 # running the integration tests against a desktop build only if one is
@@ -161,7 +169,7 @@ check: check-seam check-cheevos check-proto check-port check-stateplane check-re
 # upstream files (tools/rikugame-marks.py).
 .PHONY: check-all
 check-all:
-	$(MAKE) --no-print-directory PORT=desktop build/desktop/diatom build/desktop/stubcore.so
+	$(MAKE) --no-print-directory PORT=desktop build/desktop/diatom build/desktop/stubcore.so build/desktop/batterycore.so
 	$(MAKE) --no-print-directory PORT=desktop check check-pads
 	python3 tools/rikugame-marks.py
 
@@ -286,6 +294,16 @@ check-replay:
 	    src/options.c src/rikugame_ports.c src/rikugame_disc.c src/save.c -lpthread -ldl
 	@$(BUILD)/replay-test $(BUILD) >$(BUILD)/replay-test.log 2>&1 || { cat $(BUILD)/replay-test.log; exit 1; }
 	@tail -1 $(BUILD)/replay-test.log
+
+# RikuGame: the player's saves through the real frame loop (test/saves.py):
+# every game's battery save written, a failed write tried again, and a replay
+# that leaves the save folder as it was. Against the desktop build, on
+# check-proto's terms: skipped when there is none.
+.PHONY: check-saves
+check-saves:
+	@if [ -e $(BIN) ]; then $(MAKE) --no-print-directory $(BIN) $(BATTERY); fi
+	@python3 test/saves.py >$(BUILD)/saves-test.log 2>&1 || { cat $(BUILD)/saves-test.log; exit 1; }
+	@echo "ok: battery saves in every game, a failed write tried again, a replay leaves the saves alone"
 
 .PHONY: check-disc
 check-disc:

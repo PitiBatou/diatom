@@ -265,6 +265,12 @@ and `DIATOM_REPLAY_PRESS` holds buttons down in it: for tests.
   buttons held, ends on the same frame in the same state with every hash
   the same; a changed button is told apart, another core's recording and
   another game's refused, and the recorder's state loads as diatom's own.
+  `make check-saves` (`test/saves.py`) replays a recording in the desktop
+  diatom with a launcher's `resume=`, `exit_state=`, `preview=` and
+  `cheevos=` set and `SAVE`, `SETOPT` and `LOAD` sent during it and from its
+  menu: every picture the recording's, the save folder (a `.srm`, and the
+  file the core writes there itself) and the games byte for byte as before,
+  the recording's folder with only the core's copy more.
 
 ## The disc mark
 
@@ -543,7 +549,9 @@ counts a save as written once it is handed to the thread.
 - **Ours:** none.
 - **Hooks:** `diatom_save_init`, `writer`, `diatom_save_tick` and
   `diatom_save_flush` (`src/save.c`).
-- **Checks:** none.
+- **Checks:** `make check-saves` (`test/saves.py`, on `test/batterycore.c`):
+  three games in one diatom, each `.srm` its own; a write that fails,
+  written again by a tick, and by the flush.
 
 ## Benchmarks
 
@@ -558,14 +566,15 @@ met the screen.
 
 ## Checks
 
-`make check` stays instant and offline: the integration tests run against
-the desktop build only if one is there. `make check-all` builds the desktop
-diatom and the stub core first, then runs every check, `check-pads`
+`make check` stays offline: the integration tests run against the desktop
+build only if one is there (`check-saves` takes about 15 s then).
+`make check-all` builds the desktop diatom, the stub core and the battery
+core first, then runs every check, `check-pads`
 included, so nothing passes by not running, then the markers' check.
 `check-cheevos` links `-lm`, as rcheevos uses `fmod`.
 
 - **Ours:** the `test/` files named above.
-- **Hooks:** `Makefile` (`check`, `check-all`, our targets).
+- **Hooks:** `Makefile` (`check`, `check-all`, our targets, `$(BATTERY)`).
 - **Checks:** `make check-all`.
 
 ## Markers
