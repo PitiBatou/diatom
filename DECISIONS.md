@@ -266,6 +266,15 @@ each choice. RIKUGAME.md maps where we differ from upstream; RECORDS.md
   workspace's bench and the Saturn's headless one; a recording cut short by
   a power-off still replays to its last line.
 
+## Battery saves
+
+- **The writer's flags cleared at each game's start** (2026-11-28). Three
+  games in one desktop diatom, on a stub core that changes its battery RAM
+  at frame 30: upstream's code wrote the first `.srm`, never made the
+  second, and wrote the third from `g_staging` as `malloc` returned it (a
+  heap pointer in its first bytes). Resume states hide it on the device, as
+  a state carries the RAM. With the flags cleared, all three are right.
+
 ## Rewind
 
 - **One capture per host turn, even in fast forward.** Each save cost Snes9x

@@ -521,6 +521,18 @@ newline past the buffer.
 - **Checks:** `make check-protosend` (`test/proto_send_test.c`) sends short,
   at-the-limit and longer messages under AddressSanitizer.
 
+## Battery saves in every game
+
+`diatom_save_init` clears the writer's two flags before it starts the
+writer thread. Upstream's leaves `g_stop` set from the game before, so from
+a process's second game the thread ends at once and a save changed during
+play is never written; and it leaves `g_pending` set, so the game after
+that has its `.srm` written from a buffer nothing has filled.
+
+- **Ours:** none.
+- **Hooks:** `diatom_save_init` (`src/save.c`).
+- **Checks:** none.
+
 ## Benchmarks
 
 `diatom_audio_drift_stats` gives rate control's mean over a session, printed

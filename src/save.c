@@ -191,6 +191,10 @@ bool diatom_save_init(diatom_core *c, const char *save_dir, const char *rom_path
 	memcpy(g_shadow, g_sram, g_sram_size);
 	g_last_write = now_us();
 
+	/* RikuGame: the last game's writer left g_stop set, and g_pending when its
+	 * last change was never written: this game's writer starts with neither,
+	 * or it ends at once, after writing g_staging as malloc gave it. */
+	g_stop = g_pending = false;
 	if (pthread_create(&g_writer, NULL, writer, NULL) == 0)
 		g_running = true;
 	else
