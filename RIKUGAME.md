@@ -137,8 +137,9 @@ MENU+Left and MENU+Right `key=slot_prev` and `key=slot_next`, MENU+Up and
 MENU+Down `key=perf_more` and `key=perf_less` (the performance overlay's
 level): the slots and the level are the launcher's. A `SAVE` with `preview=`
 also writes the frame there. Select alone reaches the game held back: given
-as a 4-frame press when let go first, at once when another button goes down,
-and after 250 ms held. They replace upstream's MENU+R1 speed step.
+as a 4-frame press when let go first, at once when any button but L1, R1, L2
+and R2 goes down (those four are the hotkeys'), and after 250 ms held. They
+replace upstream's MENU+R1 speed step.
 
 - **Ours:** `src/rikugame_hotkeys.[ch]`.
 - **Hooks** in `src/main.c`: `rg_hotkeys_frame` in the frame loop in place
@@ -221,14 +222,14 @@ player's games run on, with a save folder of its own in
 writes none, takes no state from the launcher and writes none, loads no
 achievements and keeps no rewind; `SETOPT`, `SETDISC`, `SAVE`, `LOAD` and
 `SETCHEEVOS` are refused. A `RUN` whose core or game isn't the recording's,
-by the files' names, is refused before anything loads. A recording made on
+by the files' names, is refused before its game loads. A recording made on
 another version of the core is replayed: the replay reads its states itself
 (`state_read`), asks only that the core's name is the same, and leaves the
 rest to the core's `unserialize`; a game's own states keep
-`diatom_state_load`'s exact version. The port records it as `<game> (replay)`, its
-summary adding `replay=1`, `replay_of=`, `replay_frames=`,
-`replay_compared=` and `desync_frame=` (the first frame whose picture
-differed, or `none`).
+`diatom_state_load`'s exact version. The port records it as
+`<game> (replay)`, its summary adding `replay=1`, `replay_of=`,
+`replay_frames=`, `replay_compared=` and `desync_frame=` (the first frame
+whose picture differed, or `none`).
 
 While either runs, diatom's own `time()` answers the core's code with the
 recording's clock plus the frames played at the game's rate, and everyone
@@ -274,10 +275,10 @@ and `DIATOM_REPLAY_PRESS` holds buttons down in it: for tests.
   a game refuses its state, and not on a core of another name.
   `make check-saves` (`test/saves.py`) replays a recording in the desktop
   diatom with a launcher's `resume=`, `exit_state=`, `preview=` and
-  `cheevos=` set and `SAVE`, `SETOPT` and `LOAD` sent during it and from its
-  menu: every picture the recording's, the save folder (a `.srm`, and the
-  file the core writes there itself) and the games byte for byte as before,
-  the recording's folder with only the core's copy more.
+  `cheevos=` set, `SAVE`, `SETOPT` and `LOAD` sent during it and `SAVE` from
+  its menu: every picture the recording's, the save folder (a `.srm`, and
+  the file the core writes there itself) and the games byte for byte as
+  before, the recording's folder with only the core's copy more.
 
 ## The disc mark
 
@@ -314,9 +315,10 @@ game runs on more than one disc (an .m3u) diatom says `DISCS` (count, the
 disc in, its path); `SETDISC index=` during a game opens the tray, puts that
 disc in, and closes the tray after a second of play (`RG_DISC_TRAY_US`; a
 turn counts for at most `RG_DISC_TURN_MAX_US`, so the in-game menu's time is
-none), long enough for the game to see it open. `SETDISC` between games, with the
-disc's `path=`, is the disc the next game starts on (`set_initial_image`),
-for a game resumed from a state made on a later disc. `DISC` asks for
+none), long enough for the game to see it open. `SETDISC` between games,
+with the disc's `path=`, is the disc the next game starts on
+(`set_initial_image`), for a game resumed from a state made on a later
+disc. `DISC` asks for
 `DISCS` again; a game on one disc is `DISCS count=0`. TortOS chooses (its
 Disc row) and remembers the disc last in.
 
@@ -328,11 +330,11 @@ Disc row) and remembers the disc last in.
   `retro_init` and the load in `src/core.c`; `rg_disc_started` after the
   save and state, `rg_disc_tick` each turn, `DISC` and `SETDISC` in
   `state_plane_msg` and `rg_disc_reset` at the end and after each `RUN` (a
-  disc asked for a game that never started is forgotten), in `src/main.c`; the two
-  verbs in `src/proto.c` and `src/diatom.h`.
+  disc asked for a game that never started is forgotten), in `src/main.c`;
+  the two verbs in `src/proto.c` and `src/diatom.h`.
 - **Checks:** `make check-discs` (`test/discs_test.c`: the starting disc, a
-  swap, the tray closing after a second of play and not before, one
-  interface a core, the old interface).
+  swap, the tray closing after a second of play, not before and not during
+  the menu, one interface a core, the old interface).
 
 ## Rewind
 
@@ -437,9 +439,9 @@ options. TortOS sends them as made-up options, `rikugame_port<N>=<device>`,
 which `diatom_options_set` hands to `src/rikugame_ports.c` before the core's
 options see them. At load, after ports 1 to 3 are made joypads, the devices
 asked for are set (`rg_ports_start`), and they are forgotten when the game
-ends or fails to start (`rg_ports_stop`). Nestopia's, Beetle SuperGrafx's, PCSX ReARMed's and
-Yabanjin's adapters (`yabanjin_multitap_port1`) are core options and need
-nothing here.
+ends or fails to start (`rg_ports_stop`). Nestopia's, Beetle SuperGrafx's,
+PCSX ReARMed's and Yabanjin's adapters (`yabanjin_multitap_port1`) are core
+options and need nothing here.
 
 - **Ours:** `src/rikugame_ports.[ch]`.
 - **Hooks:** two calls in `src/main.c` around the game and `rg_ports_stop`
@@ -474,10 +476,10 @@ tables are made at load and when the signal changes, never on a game frame.
   (his blitters, called as diatom called them), `test/ntsc_frames.h`,
   `test/ntsc_bench.c`.
 - **Hooks:** `md_ntsc_init_rgb15`, added to `vendor/blargg/md_ntsc.[ch]`;
-  `diatom_on_video`, which leaves a filtered frame uncopied, and the core's
-  name at load and at the game's end, and `rg_ntsc_stop` after each `RUN`
-  (`src/main.c`); `diatom_options_set`
-  (`src/options.c`); `check-ntsc` and `$(BUILD)/ntsc-bench` (`Makefile`).
+  `rg_ntsc_frame` in `diatom_on_video`, which leaves a filtered frame
+  uncopied; `rg_ntsc_core` at load; `rg_ntsc_stop` at the game's end and
+  after each `RUN` (`src/main.c`); `diatom_options_set` (`src/options.c`);
+  `check-ntsc` and `$(BUILD)/ntsc-bench` (`Makefile`).
 - **Checks:** `make check-ntsc` draws every family, signal and width with
   his blitters and with the kernels (noise, every colour at every place in a
   chunk, two-colour patterns, shaded ramps, a made-up game screen) and
@@ -529,7 +531,7 @@ writes its pid to `/tmp/diatom.pid` as its port starts (`pid_tell` in
 launcher started itself is then found as launch.sh's is.
 
 - **Ours:** `port/arcs_shared.h`, the same file as TortOS's
-  `src/device/arcs_shared.h`.
+  `src/device/arcs_shared.h`; `pid_tell` (`port/arcs.c`).
 - **Hooks:** none.
 - **Checks:** `make check-shared` (`test/shared_test.c`) runs its parsers
   and writers; `make check-pads` compares it with TortOS's copy.

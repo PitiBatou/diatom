@@ -248,9 +248,11 @@ each choice. RIKUGAME.md maps where we differ from upstream; RECORDS.md
   there itself a second after the game writes it, and at unload: on the
   resident core a replay would put the recording's saves over the player's.
   A copy at another path is another library to the dynamic linker (a link to
-  the same file is not), so it starts as new, takes the replay's folder
-  whenever it asks, and carries nothing over from the games played before.
-  It takes one of the 16 resident places for each core replayed.
+  the same file is not), so it carries nothing over from the player's games
+  and takes the replay's folder whenever it asks. It takes one of the 16
+  resident places for each core replayed: with the 12 cores the ARC-S ships,
+  the fifth core replayed in one boot is refused (`core_missing`,
+  `src/core.c`).
 - **A replay crosses versions of a core; play doesn't** (2026-11-28). A
   state's header has the core's version, and Yabanjin's has its commit
   ("0.5.2 (Yabause 0.9.15) 4d7624f1"), so a recording made on one build
@@ -277,7 +279,10 @@ each choice. RIKUGAME.md maps where we differ from upstream; RECORDS.md
   caller inside the core's file (`dladdr` on the return address) with the
   recording's clock plus frames over the game's rate; the port's file names
   and everything else keep the real time. The device's ld (binutils 2.44)
-  takes `--export-dynamic-symbol=time`.
+  takes `--export-dynamic-symbol=time`. While recording, the player's own
+  game keeps that clock: fast forward puts it ahead and the in-game menu
+  behind, and at the recording's end it steps to the real time, back after
+  fast forward. Record is for benchmark runs.
 - **The picture hashed as the core gave it,** before the NTSC look, every
   60 shown frames: a replay under another look or on another screen still
   compares. 64 bits over 8-byte words; a 704x480 frame is 676 KB.
