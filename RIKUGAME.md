@@ -253,7 +253,8 @@ and `DIATOM_REPLAY_PRESS` holds buttons down in it: for tests.
   `src/save.c`, `rg_replay_on` in `diatom_save_init` and
   `diatom_state_save`, `rg_replay_holds` and `rg_replay_loaded` in
   `diatom_state_load`. In `src/options.c`, `rg_replay_holds` in
-  `diatom_options_set`, and `diatom_options_at` (`src/diatom.h`). `replay`
+  `diatom_options_set`, `diatom_options_at` (`src/diatom.h`), and
+  `MAX_PENDING`, as many as a core's options. `replay`
   in `diatom_msg` and `src/proto.c`. The three port hooks in
   `include/diatom_port.h`. The link flag and `check-replay` in the
   `Makefile`.

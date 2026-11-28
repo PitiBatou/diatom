@@ -30,7 +30,7 @@
 
 #define MAX_TABLES   DIATOM_MAX_CORES   /* RikuGame: the resident-core registry's */
 #define MAX_OPTS    96      /* measured worst case is 40; headroom is cheap */
-#define MAX_PENDING 32
+#define MAX_PENDING MAX_OPTS   /* RikuGame: a replay sets every option its recording had off default */
 
 typedef struct {
 	char        key[80];

@@ -251,6 +251,9 @@ each choice. RIKUGAME.md maps where we differ from upstream; RECORDS.md
   the same file is not), so it starts as new, takes the replay's folder
   whenever it asks, and carries nothing over from the games played before.
   It takes one of the 16 resident places for each core replayed.
+- **As many pending options as a core has options** (96, upstream's 32): a
+  replay sets every option its recording had off its default before the
+  core declares any, and the 33rd was refused.
 - **The replay's save folder emptied before each replay.** A core's own
   files from one replay (Yabanjin's backup RAM) were read by the next. What
   the loaded copy keeps in its own memory between replays stays.

@@ -763,7 +763,8 @@ void rg_replay_bind(const diatom_core *c, retro_input_state_t pads)
 	diatom_options_clear_pending();
 	rg_ports_stop();
 	for (i = 0; i < g_rp.nopt; i++)
-		if (g_rp.opt[i].set) diatom_options_set(g_rp.opt[i].key, g_rp.opt[i].value);
+		if (g_rp.opt[i].set && !diatom_options_set(g_rp.opt[i].key, g_rp.opt[i].value))
+			fprintf(stderr, "diatom: replay: %s = %s not taken\n", g_rp.opt[i].key, g_rp.opt[i].value);
 	rg_disc_set(g_rp.has_disc ? (int)g_rp.disc_index : -1, g_rp.disc_path);
 	g_own = false;
 	/* The core's own files from the replay before are not this one's */
