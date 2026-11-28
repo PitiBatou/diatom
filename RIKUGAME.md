@@ -214,8 +214,10 @@ and answered from the recorded buttons whatever the pads hold (MENU and
 Select's fast forward still work; fast, the core draws every frame the
 recording's drew), each picture's hash compared, the game ended at the
 recording's end as if the player quit. A replay runs on a copy of the core's
-file (`/tmp/diatom-replay`), loaded apart from the one the player's games
-run on, with a save folder of its own there. It reads no battery save and
+file (in `.cores` beside the recording, made once the recording has been
+read, and once for each version of the core), loaded apart from the one the
+player's games run on, with a save folder of its own in
+`/tmp/diatom-replay`. It reads no battery save and
 writes none, takes no state from the launcher and writes none, loads no
 achievements and keeps no rewind; `SETOPT`, `SETDISC`, `SAVE`, `LOAD` and
 `SETCHEEVOS` are refused. The port records it as `<game> (replay)`, its

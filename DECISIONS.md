@@ -251,6 +251,12 @@ each choice. RIKUGAME.md maps where we differ from upstream; RECORDS.md
   the same file is not), so it starts as new, takes the replay's folder
   whenever it asks, and carries nothing over from the games played before.
   It takes one of the 16 resident places for each core replayed.
+- **The copy on the recording's card, not in `/tmp`** (2026-11-28). `/tmp`
+  is memory: FBNeo's 81 MB stayed there until the next boot, on 1 GB with
+  no swap. A file on the card is mapped from the page cache, which the
+  kernel gives back when memory is short, and is copied once, not at each
+  boot. The recording is read first, so one that can't be replayed costs no
+  copy.
 - **The clock by frames, for the core alone.** Yabanjin's SMPC reads
   `time(NULL)` at each status request. diatom's own `time()` answers a
   caller inside the core's file (`dladdr` on the return address) with the

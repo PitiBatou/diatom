@@ -19,9 +19,11 @@
 #include "rikugame_disc.h"
 #include "rikugame_ports.h"
 
-/* Where a replay's own copy of its core and the core's own files go */
+/* Where the files a replay's core writes for itself go */
 #define REPLAY_DIR   "/tmp/diatom-replay"
 #define REPLAY_SAVES REPLAY_DIR "/saves"
+/* A replay's own copy of its core, in this folder beside the recording */
+#define REPLAY_CORES ".cores"
 
 #define MAX_OPTS 128
 #define ENV_ID   0xFFFFFFFFu   /* the recording DIATOM_REPLAY_RECORD asks for */
@@ -436,6 +438,7 @@ static struct {
 
 static char        g_want[1024];
 static const char *g_fail;
+static bool        g_read;   /* g_rp holds g_want's recording, read at RUN */
 
 static void rp_free(void)
 {
@@ -666,15 +669,19 @@ static bool copy_file(const char *from, const char *to, const struct stat *st)
 
 /* The core named, as a file of the replay's own: loaded apart from the one
  * the player's games run on, it starts as new and keeps its files in the
- * replay's folder, whenever it asked where that is */
+ * replay's folder, whenever it asked where that is. The copy is on the
+ * recording's card, where the memory it is mapped into can be given back,
+ * and is made once for each version of the core. */
 static void own_core(char *core, size_t cap)
 {
-	char to[1100];
+	char to[2200], dir[1100];
+	const char *slash = strrchr(g_rp.base, '/');
 	struct stat src, dst;
 
 	if (stat(core, &src) != 0) return;
-	mkdir(REPLAY_DIR, 0755);
-	snprintf(to, sizeof to, "%s/%s", REPLAY_DIR, base_name(core));
+	snprintf(dir, sizeof dir, "%.*s" REPLAY_CORES, slash ? (int)(slash - g_rp.base + 1) : 0, g_rp.base);
+	mkdir(dir, 0755);
+	snprintf(to, sizeof to, "%s/%s", dir, base_name(core));
 	if (stat(to, &dst) != 0 || dst.st_size != src.st_size || dst.st_mtime != src.st_mtime)
 		if (!copy_file(core, to, &src)) {
 			g_fail = "no room for the replay's copy of the core";
@@ -691,7 +698,15 @@ void rg_replay_run(const char *tag, char *core, size_t core_cap, const char *rep
 	g_fail = NULL;
 	snprintf(g_tag, sizeof g_tag, "%s", tag ? tag : "");
 	snprintf(g_want, sizeof g_want, "%s", replay ? replay : "");
-	if (g_want[0]) own_core(core, core_cap);
+	g_read = false;
+	if (!g_want[0]) return;
+	/* Read before the core is copied: a recording that can't be replayed
+	 * costs no copy */
+	g_fail = rp_read(g_want);
+	if (!g_fail && strcmp(g_rp.core, base_name(core))) g_fail = "it was recorded on another core";
+	if (!g_fail) own_core(core, core_cap);
+	if (g_fail) rp_free();
+	else        g_read = true;
 }
 
 void rg_replay_bind(const diatom_core *c, retro_input_state_t pads)
@@ -707,7 +722,8 @@ void rg_replay_bind(const diatom_core *c, retro_input_state_t pads)
 	if (!g_launcher) g_fail = NULL;
 	if (!want || !*want || g_fail) { g_want[0] = '\0'; return; }
 
-	why = rp_read(want);
+	why = g_read ? NULL : rp_read(want);
+	g_read = false;
 	g_want[0] = '\0';
 	if (!why && strcmp(g_rp.core, base_name(c->path))) why = "it was recorded on another core";
 	if (why) {
@@ -964,6 +980,8 @@ void rg_replay_stop(void)
 		rp_free();
 		g_mode = OFF;
 	}
+	if (g_read) rp_free();   /* read at RUN for a game that never loaded */
+	g_read = false;
 	g_begun = false;
 	g_in_frame = false;
 	g_c = NULL;
