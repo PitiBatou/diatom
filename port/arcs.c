@@ -3351,10 +3351,36 @@ static int mixer_open(void)
 	return -1;
 }
 
+/* The resident emulator's pid, where the launcher looks for it: launch.sh to
+ * tell whether one runs, the launcher to end one a core has wedged. launch.sh
+ * writes it for the one it starts; the launcher starts one too, after a
+ * crash, and writes nothing, so the file named a process long gone. Resident
+ * is a command line with --socket: a game run on its own has no place there. */
+#define PID_FILE "/tmp/diatom.pid"
+
+static void pid_tell(void)
+{
+	char cmd[1024], text[24];
+	FILE *f = fopen("/proc/self/cmdline", "r");
+	size_t n, i;
+	bool resident = false;
+
+	if (!f) return;
+	n = fread(cmd, 1, sizeof cmd - 1, f);
+	fclose(f);
+	cmd[n] = '\0';
+	for (i = 0; i < n; i += strlen(cmd + i) + 1)
+		if (!strcmp(cmd + i, "--socket")) resident = true;
+	if (!resident) return;
+	snprintf(text, sizeof text, "%ld\n", (long)getpid());
+	arcs_write_whole(PID_FILE, text);
+}
+
 bool diatom_port_init(diatom_port_caps *out)
 {
 	g_input_debug   = getenv("DIATOM_INPUT_DEBUG") != NULL;
 	g_present_debug = getenv("DIATOM_PRESENT_DEBUG") != NULL;
+	pid_tell();
 
 	g_drm_fd = open("/dev/dri/card0", O_RDWR | O_CLOEXEC);
 	if (g_drm_fd < 0) { perror("open /dev/dri/card0"); return false; }

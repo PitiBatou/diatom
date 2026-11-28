@@ -329,3 +329,15 @@ each choice. RIKUGAME.md maps where we differ from upstream; RECORDS.md
   `levels.c`, or our own files). Moving them into one file would edit
   upstream files and cost a conflict on every merge; `grep -rn 'weak' src`
   lists the whole optional surface.
+
+## The pid file
+
+- **The resident diatom writes `/tmp/diatom.pid` itself** (2026-11-28).
+  Upstream's launch.sh writes it for the diatom it starts; the launcher
+  starts one too after a crash (`respawn_resident`) and writes nothing. The
+  file then named a dead process: the launcher could send no SIGTERM or
+  SIGKILL to a core wedged in `retro_run`, and launch.sh, finding no diatom
+  by the file, started a second one beside the first when the launcher next
+  restarted (seen on the ARC-S, 2026-11-08). Written in our port, so
+  upstream's launcher and script stay as they are. Resident is read from the
+  command line (`--socket`), as the port isn't told.

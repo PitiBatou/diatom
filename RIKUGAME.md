@@ -523,7 +523,10 @@ speaker.
 volume windows, the backlight's rungs, the `/tmp` files between them and
 their formats, the levels file, the HDMI cable's debounce and the HDMI mode
 picked. Text files in `/tmp` are written whole (`arcs_write_whole`), so a
-reader never sees half of one.
+reader never sees half of one. A resident diatom (started with `--socket`)
+writes its pid to `/tmp/diatom.pid` as its port starts (`pid_tell` in
+`port/arcs.c`), where TortOS's launch.sh and launcher read it: one the
+launcher started itself is then found as launch.sh's is.
 
 - **Ours:** `port/arcs_shared.h`, the same file as TortOS's
   `src/device/arcs_shared.h`.
