@@ -251,6 +251,9 @@ each choice. RIKUGAME.md maps where we differ from upstream; RECORDS.md
   the same file is not), so it starts as new, takes the replay's folder
   whenever it asks, and carries nothing over from the games played before.
   It takes one of the 16 resident places for each core replayed.
+- **The replay's save folder emptied before each replay.** A core's own
+  files from one replay (Yabanjin's backup RAM) were read by the next. What
+  the loaded copy keeps in its own memory between replays stays.
 - **The copy on the recording's card, not in `/tmp`** (2026-11-28). `/tmp`
   is memory: FBNeo's 81 MB stayed there until the next boot, on 1 GB with
   no swap. A file on the card is mapped from the page cache, which the

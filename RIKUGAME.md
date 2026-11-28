@@ -217,7 +217,7 @@ recording's end as if the player quit. A replay runs on a copy of the core's
 file (in `.cores` beside the recording, made once the recording has been
 read, and once for each version of the core), loaded apart from the one the
 player's games run on, with a save folder of its own in
-`/tmp/diatom-replay`. It reads no battery save and
+`/tmp/diatom-replay`, emptied before each replay. It reads no battery save and
 writes none, takes no state from the launcher and writes none, loads no
 achievements and keeps no rewind; `SETOPT`, `SETDISC`, `SAVE`, `LOAD` and
 `SETCHEEVOS` are refused. A `RUN` whose core or game isn't the recording's,

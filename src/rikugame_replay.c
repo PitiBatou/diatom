@@ -4,6 +4,7 @@
 #endif
 #include "rikugame_replay.h"
 
+#include <dirent.h>
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -693,6 +694,25 @@ static void own_core(char *core, size_t cap)
 	snprintf(core, cap, "%s", to);
 }
 
+/* Everything in a folder removed, the folder kept */
+static void empty_dir(const char *dir)
+{
+	DIR *d = opendir(dir);
+	struct dirent *e;
+	char path[1400];
+
+	if (!d) return;
+	while ((e = readdir(d))) {
+		if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+		snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
+		if (unlink(path) != 0) {
+			empty_dir(path);
+			rmdir(path);
+		}
+	}
+	closedir(d);
+}
+
 /* ---- the calls ---------------------------------------------------------------- */
 
 void rg_replay_run(const char *tag, char *core, size_t core_cap, const char *rom, const char *replay)
@@ -746,8 +766,10 @@ void rg_replay_bind(const diatom_core *c, retro_input_state_t pads)
 		if (g_rp.opt[i].set) diatom_options_set(g_rp.opt[i].key, g_rp.opt[i].value);
 	rg_disc_set(g_rp.has_disc ? (int)g_rp.disc_index : -1, g_rp.disc_path);
 	g_own = false;
+	/* The core's own files from the replay before are not this one's */
 	mkdir(REPLAY_DIR, 0755);
 	mkdir(REPLAY_SAVES, 0755);
+	empty_dir(REPLAY_SAVES);
 }
 
 const char *rg_replay_failed(void) { return g_fail; }
