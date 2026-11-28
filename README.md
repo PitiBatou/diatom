@@ -1,4 +1,4 @@
-> **RikuGame's fork.** This is the `diatom` of [RikuGame](https://github.com/PitiBatou/RikuGame), a port of TortOS, diatom and plastron to the Anbernic RG ARC-S. The work is on the `arc-s` branch; what it changes is in [RIKUGAME.md](RIKUGAME.md). Everything below is Eric Reinsmidt's upstream README, unchanged: for diatom itself, see [ericreinsmidt/diatom](https://github.com/ericreinsmidt/diatom).
+> **RikuGame's fork.** This is the `diatom` of [RikuGame](https://github.com/PitiBatou/RikuGame), a port of TortOS, diatom and plastron to the Anbernic RG ARC-S. The work is on the `arc-s` branch; what it changes is in [RIKUGAME.md](RIKUGAME.md). Everything below is Eric Reinsmidt's upstream README, unchanged, down to the last section, which is RikuGame's: for diatom itself, see [ericreinsmidt/diatom](https://github.com/ericreinsmidt/diatom).
 
 <p align="center">
   <img src="docs/diatom-card.png" alt="diatom: a minimal libretro frontend" width="100%">
@@ -70,3 +70,24 @@ a Brick, diatom peaks at **8.2 to 8.4 MB** with FCEUmm running.
 | `test/stubcore.c` | A libretro core that is not an emulator, so the frontend can be exercised with no third-party binary |
 | `tools/` | The checks, and the allocation counter `conform` links in |
 | `test/` | The stub core, and the suites that exercise the frontend against it |
+
+---
+
+## RikuGame: plans and known issues
+
+> This section is RikuGame's, not upstream's. It covers the `arc-s` branch only; [RIKUGAME.md](RIKUGAME.md) maps the branch and [DECISIONS.md](DECISIONS.md) gives its reasons.
+
+**Plans**
+
+- Taking over a replay: MENU offers the pad from the current frame on, where today a replay ignores the pad and MENU ends it. Parked.
+- A cheaper HDMI picture at 1080p with a bezel overlay and a shader: the bezel drawn once or on a display plane, 720p for the heavy systems. Parked until measured.
+- The real time for a game while it is recorded, written into the recording for the replay to give back.
+- A zipped game's extracted ROM removed from `/tmp` when the game ends.
+
+**Known issues**
+
+- At most 16 cores stay resident, and the ARC-S ships 12. A core past the limit takes the slower path that restarts the screen for each game, where MENU quits the game.
+- Each core replayed takes one of those 16 places until the next boot, so the fifth different core replayed in one boot is refused.
+- While a game is recorded its clock runs on frames: fast forward puts it ahead of the real time, the in-game menu behind, and it steps to the real time when the recording ends. Record is for benchmark runs.
+- A zipped game for a core that wants a file path (Genesis Plus GX, PicoDrive, Beetle SuperGrafx) leaves its extracted ROM in `/tmp`, which is memory, until the next boot.
+- Rewind is off for the PlayStation, whose state is over the 2 MB limit.

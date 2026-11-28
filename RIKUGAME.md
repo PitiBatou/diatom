@@ -96,7 +96,7 @@ Saved pictures are turned as the game is, their frame held to the inverse of
 that aspect.
 
 - **Ours:** `diatom_port_set_rotation` (`port/arcs.c`).
-- **Hooks:** `diatom_port_set_rotation`, asked by `src/env.c`;
+- **Hooks:** `diatom_port_set_rotation`, called from `src/env.c`;
   `diatom_env_reset_rotation`, before each load (`src/core.c`);
   `apply_display` and `write_preview` (`src/main.c`).
 - **Checks:** none.
@@ -330,7 +330,7 @@ Disc row) and remembers the disc last in.
   `retro_init` and the load in `src/core.c`; `rg_disc_started` after the
   save and state, `rg_disc_tick` each turn, `DISC` and `SETDISC` in
   `state_plane_msg` and `rg_disc_reset` at the end and after each `RUN` (a
-  disc asked for a game that never started is forgotten), in `src/main.c`;
+  disc chosen for a game that never started is forgotten), in `src/main.c`;
   the two verbs in `src/proto.c` and `src/diatom.h`.
 - **Checks:** `make check-discs` (`test/discs_test.c`: the starting disc, a
   swap, the tray closing after a second of play, not before and not during
@@ -438,7 +438,7 @@ port 0) and EA 4-Way Play (1025 on both) are libretro port devices, not core
 options. TortOS sends them as made-up options, `rikugame_port<N>=<device>`,
 which `diatom_options_set` hands to `src/rikugame_ports.c` before the core's
 options see them. At load, after ports 1 to 3 are made joypads, the devices
-asked for are set (`rg_ports_start`), and they are forgotten when the game
+sent are set (`rg_ports_start`), and they are forgotten when the game
 ends or fails to start (`rg_ports_stop`). Nestopia's, Beetle SuperGrafx's,
 PCSX ReARMed's and Yabanjin's adapters (`yabanjin_multitap_port1`) are core
 options and need nothing here.
@@ -603,14 +603,25 @@ carry none.
 - **Checks:** `make check-all` runs it against the merge base with
   `origin/main`.
 
+## Docs
+
+Upstream's `README.md` carries a banner of ours above its first line and a
+section of ours at its end, "RikuGame: plans and known issues"; the text
+between is upstream's. `THIRD-PARTY.md` gains the sections for what the
+branch adds: stb_image, blargg's NTSC filters and SDL2_ttf.
+
+- **Ours:** `RIKUGAME.md`, `DECISIONS.md`.
+- **Hooks:** the banner and the last section of `README.md`; three sections
+  of `THIRD-PARTY.md`.
+- **Checks:** none.
+
 ## About this project
 
-RikuGame was built with AI assistance throughout: the code, kernel and build
-changes were written by AI coding agents (Anthropic's Claude, via Claude
-Code), working under my direction. I chose the approach, made the design
-decisions, and tested every change on real hardware, but I did not write the
-code by hand, and it has not been reviewed line by line by an experienced
-developer.
+RikuGame is built with AI assistance throughout: the code, kernel and build
+changes are written by AI coding agents under the maintainer's direction.
+The maintainer chooses the approach, makes the design decisions and tests
+every change on real hardware, but does not write the code by hand, and it
+is not reviewed line by line by an experienced developer.
 
 RikuGame is an unofficial personal port. It is not affiliated with or
 endorsed by Eric Reinsmidt (TortOS, diatom, plastron), the ROCKNIX team, or
