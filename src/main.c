@@ -2360,7 +2360,7 @@ int main(int argc, char **argv)
 
 			apply_zone(m.tz);
 			/* RikuGame: a replay runs on a copy of its core (src/rikugame_replay.h) */
-			rg_replay_run(m.tag, m.core, sizeof m.core, m.replay);
+			rg_replay_run(m.tag, m.core, sizeof m.core, m.rom, m.replay);
 			memset(&sn, 0, sizeof sn);
 			sn.core     = m.core;
 			sn.rom      = m.rom[0] ? m.rom : NULL;

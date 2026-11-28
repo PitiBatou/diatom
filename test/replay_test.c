@@ -191,7 +191,7 @@ static void load(bool launcher, const char *replay)
 	c_poll = poll_cb;
 	g_step = 0;
 
-	if (launcher) rg_replay_run("FAKE", core, sizeof core, replay);
+	if (launcher) rg_replay_run("FAKE", core, sizeof core, "/roms/Fake.m3u", replay);
 	diatom_options_bind(&g_core);
 	rg_disc_bind(&g_core);
 	rg_replay_bind(&g_core, pads_cb);
@@ -437,6 +437,10 @@ int main(int argc, char **argv)
 	fputs("diatom-input 1\ncore other_libretro.so\nbegin\ne 10\n", f);
 	fclose(f);
 	CHECK(replay(other, &acc) == -1 && rg_replay_failed(), "another core's recording started");
+	f = fopen(path, "w");
+	fputs("diatom-input 1\ncore fake_libretro.so\nrom /roms/Other.m3u\nbegin\ne 10\n", f);
+	fclose(f);
+	CHECK(replay(other, &acc) == -1 && rg_replay_failed(), "another game's recording started");
 	snprintf(other, sizeof other, "%s/none", dir);
 	CHECK(replay(other, &acc) == -1 && rg_replay_failed(), "a recording that isn't there started");
 	load(true, "");

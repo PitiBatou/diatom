@@ -75,11 +75,12 @@
 #define RG_REPLAY_HASH_EVERY 60
 #define RG_REPLAY_PORTS      4
 
-/* A RUN from the launcher: the game's tag and the recording to replay, ""
- * for none. A replay's core becomes a copy of the file named, loaded apart
+/* A RUN from the launcher: the game's tag, its file and the recording to
+ * replay, "" for none. A recording of another core or another game (by the
+ * files' names) is refused. A replay's core becomes a copy of the file named, loaded apart
  * from the one the player's games run on: it starts as new, and keeps its
  * own files in the replay's folder whenever it asked where that is. */
-void rg_replay_run(const char *tag, char *core, size_t core_cap, const char *replay);
+void rg_replay_run(const char *tag, char *core, size_t core_cap, const char *rom, const char *replay);
 
 /* The core's environment is bound, before its game loads: the input callback
  * that answers from the pads, and for a replay the recording read and its

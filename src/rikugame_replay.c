@@ -695,7 +695,7 @@ static void own_core(char *core, size_t cap)
 
 /* ---- the calls ---------------------------------------------------------------- */
 
-void rg_replay_run(const char *tag, char *core, size_t core_cap, const char *replay)
+void rg_replay_run(const char *tag, char *core, size_t core_cap, const char *rom, const char *replay)
 {
 	g_launcher = true;
 	g_fail = NULL;
@@ -707,6 +707,8 @@ void rg_replay_run(const char *tag, char *core, size_t core_cap, const char *rep
 	 * costs no copy */
 	g_fail = rp_read(g_want);
 	if (!g_fail && strcmp(g_rp.core, base_name(core))) g_fail = "it was recorded on another core";
+	if (!g_fail && strcmp(base_name(g_rp.rom), base_name(rom ? rom : "")))
+		g_fail = "it was recorded with another game";
 	if (!g_fail) own_core(core, core_cap);
 	if (g_fail) rp_free();
 	else        g_read = true;

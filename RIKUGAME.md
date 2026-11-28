@@ -220,7 +220,8 @@ player's games run on, with a save folder of its own in
 `/tmp/diatom-replay`. It reads no battery save and
 writes none, takes no state from the launcher and writes none, loads no
 achievements and keeps no rewind; `SETOPT`, `SETDISC`, `SAVE`, `LOAD` and
-`SETCHEEVOS` are refused. The port records it as `<game> (replay)`, its
+`SETCHEEVOS` are refused. A `RUN` whose core or game isn't the recording's,
+by the files' names, is refused before anything loads. The port records it as `<game> (replay)`, its
 summary adding `replay=1`, `replay_of=`, `replay_frames=`,
 `replay_compared=` and `desync_frame=` (the first frame whose picture
 differed, or `none`).
@@ -262,8 +263,8 @@ and `DIATOM_REPLAY_PRESS` holds buttons down in it: for tests.
   unshown frames, a rewind and a disc swap; the file is read for each kind
   of line; a replay on the core started afresh, with other options and
   buttons held, ends on the same frame in the same state with every hash
-  the same; a changed button is told apart, another core's recording
-  refused, and the recorder's state loads as diatom's own.
+  the same; a changed button is told apart, another core's recording and
+  another game's refused, and the recorder's state loads as diatom's own.
 
 ## The disc mark
 
