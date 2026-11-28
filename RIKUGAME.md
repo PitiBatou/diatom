@@ -537,7 +537,7 @@ until L1 is pressed again.
   runs of zeros are coded.
 - Each rewound frame drops as many states as its speed, then loads the
   newest left.
-- Rewind is off when a state is over 2 MB, as the PlayStation's is.
+- Rewind is off when a state is over 2 MB, as the PlayStation's, the Saturn's and the ST-V's are.
 - In fast forward, only the first frame of each refresh is saved.
 
 Settings come from the environment (`src/rewind.h`). `REWIND x=N` (0 for

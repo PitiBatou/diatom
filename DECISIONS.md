@@ -384,7 +384,8 @@ branch differs from upstream.
 
 - **One capture per host turn, even in fast forward.** Each save costs
   Snes9x about 1.5 ms, and fast forward runs several frames a turn.
-- **Off for the PlayStation.** Its state (4,352 KB) is over the 2 MB limit.
+- **Off for the PlayStation, the Saturn and the ST-V.** Their states are over the 2 MB limit: the
+  PlayStation's is 4,352 KB, the Saturn's about 10 MB.
   On the other systems, headless, saving and coding cost at most about 2 ms
   a frame.
 
