@@ -9,7 +9,8 @@
  * Select alone reaches the game a little late: it is held back until it is
  * let go (then given as a short press), another button is pressed, or
  * RG_HK_SELECT_MS pass. So a hotkey never shows the game a Select press, and
- * a game's own Select, held or with other buttons, still works. */
+ * a game's own Select still works held, or with any button but L1, R1, L2
+ * and R2 pressed after it: those four are the hotkeys'. */
 #ifndef RIKUGAME_HOTKEYS_H
 #define RIKUGAME_HOTKEYS_H
 

@@ -1,8 +1,9 @@
 /* The ARC-S's performance overlay: what is drawn and how, apart from the
  * device. Levels as the Steam Deck's: FPS alone in a corner; FPS with a
  * frame-time graph; or the full panel down the left side (frame times, CPU,
- * GPU, memory, battery, sound and the overlay's own cost). Text is a 5x7
- * font of our own drawn twice its size, so it reads on the 640x480 panel.
+ * GPU, memory, battery, sound and the overlay's own cost). Text is in the
+ * face the port loads (perf_font_load), or without one a 5x7 font of our
+ * own drawn twice its size, so it reads on the 640x480 panel.
  * Everything here draws into RGBA memory; port/arcs.c samples the device,
  * uploads the pictures and draws them over the game. test/perf_test.c
  * renders each level from made-up samples. */

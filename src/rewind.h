@@ -3,8 +3,8 @@
  * (src/rikugame_hotkeys.h); rewind and fast forward are exclusive. It emits
  * REWIND x=N and stops at the oldest state. Defaults:
  * DIATOM_REWIND_EVERY=1 frame, DIATOM_REWIND_MB=32,
- * DIATOM_REWIND_MAX_KB=2048; DIATOM_REWIND=0 disables it. See RIKUGAME.md for
- * host hooks and benchmarks. */
+ * DIATOM_REWIND_MAX_KB=2048; DIATOM_REWIND=0 disables it. RIKUGAME.md lists
+ * the host's hooks, DECISIONS.md the cost. */
 #ifndef DIATOM_REWIND_H
 #define DIATOM_REWIND_H
 
@@ -29,7 +29,7 @@ void diatom_rewind_frame(void);
 bool diatom_rewind_step(void);
 
 /* The speed: 0 off, else 1 to 4 saved states a frame. Off at each game's
- * start, as fast forward's is reset. Step: 1, 2, 3, 4, off. */
+ * start, as fast forward's is reset. */
 int  diatom_rewind_speed(void);
 void diatom_rewind_set_speed(int speed);   /* 0 to 4 */
 void diatom_rewind_off(void);
