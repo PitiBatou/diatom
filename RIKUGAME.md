@@ -529,8 +529,14 @@ a process's second game the thread ends at once and a save changed during
 play is never written; and it leaves `g_pending` set, so the game after
 that has its `.srm` written from a buffer nothing has filled.
 
+A write that fails is tried again: the writer thread notes it
+(`g_unwritten`), and the next tick a second later, or the flush at the
+game's end, writes the save though the RAM hasn't changed since. Upstream's
+counts a save as written once it is handed to the thread.
+
 - **Ours:** none.
-- **Hooks:** `diatom_save_init` (`src/save.c`).
+- **Hooks:** `diatom_save_init`, `writer`, `diatom_save_tick` and
+  `diatom_save_flush` (`src/save.c`).
 - **Checks:** none.
 
 ## Benchmarks

@@ -274,6 +274,10 @@ each choice. RIKUGAME.md maps where we differ from upstream; RECORDS.md
   second, and wrote the third from `g_staging` as `malloc` returned it (a
   heap pointer in its first bytes). Resume states hide it on the device, as
   a state carries the RAM. With the flags cleared, all three are right.
+- **A failed write noted, not the shadow held back.** The shadow is what
+  the tick compares the RAM against each frame, and the writer thread works
+  from its own copy, so the thread only says its write failed; the tick and
+  the flush then write again whatever the comparison says.
 
 ## Rewind
 

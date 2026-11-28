@@ -20,6 +20,7 @@
 #include <stdarg.h>
 #include <fcntl.h>
 #include <pthread.h>
+#include <stdatomic.h>   /* RikuGame */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -62,6 +63,9 @@ static pthread_t       g_writer;
 static pthread_mutex_t g_mx = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t  g_cv = PTHREAD_COND_INITIALIZER;
 static bool            g_pending, g_stop, g_running;
+/* RikuGame: the writer's last write failed, so the card lacks what g_shadow
+ * holds: the next tick, or the flush at exit, writes again */
+static atomic_bool     g_unwritten;
 
 static uint64_t now_us(void)
 {
@@ -120,7 +124,9 @@ static void *writer(void *arg)
 		g_pending = false;
 		pthread_mutex_unlock(&g_mx);
 
-		write_atomic(g_sram_path, g_staging, g_sram_size);
+		/* RikuGame: a failure is kept for the next tick or the flush */
+		if (!write_atomic(g_sram_path, g_staging, g_sram_size))
+			atomic_store(&g_unwritten, true);
 
 		pthread_mutex_lock(&g_mx);
 	}
@@ -195,6 +201,7 @@ bool diatom_save_init(diatom_core *c, const char *save_dir, const char *rom_path
 	 * last change was never written: this game's writer starts with neither,
 	 * or it ends at once, after writing g_staging as malloc gave it. */
 	g_stop = g_pending = false;
+	atomic_store(&g_unwritten, false);
 	if (pthread_create(&g_writer, NULL, writer, NULL) == 0)
 		g_running = true;
 	else
@@ -209,13 +216,15 @@ void diatom_save_tick(void)
 	 * frame, and most frames find nothing: only games that actually save touch
 	 * this. NES carts are the exception - they use battery RAM as work RAM and
 	 * change it constantly, which is what the interval is really bounding. */
-	if (!memcmp(g_sram, g_shadow, g_sram_size)) return;
+	/* RikuGame: or a write that failed, which is tried again */
+	if (!atomic_load(&g_unwritten) && !memcmp(g_sram, g_shadow, g_sram_size)) return;
 	if (now_us() - g_last_write < WRITE_INTERVAL_US) return;
 
 	pthread_mutex_lock(&g_mx);
 	memcpy(g_staging, g_sram, g_sram_size);
 	memcpy(g_shadow,  g_sram, g_sram_size);
 	g_pending = true;
+	atomic_store(&g_unwritten, false);   /* RikuGame */
 	pthread_cond_signal(&g_cv);
 	pthread_mutex_unlock(&g_mx);
 	g_last_write = now_us();
@@ -224,12 +233,14 @@ void diatom_save_tick(void)
 void diatom_save_flush(void)
 {
 	if (!g_sram_size) return;
-	if (!memcmp(g_sram, g_shadow, g_sram_size)) return;
+	/* RikuGame: or a write that failed */
+	if (!atomic_load(&g_unwritten) && !memcmp(g_sram, g_shadow, g_sram_size)) return;
 
 	/* Synchronous on purpose. This runs on the exit and signal paths, where a
 	 * stall costs nothing and a missed write costs the player's progress. */
 	if (write_atomic(g_sram_path, g_sram, g_sram_size)) {
 		memcpy(g_shadow, g_sram, g_sram_size);
+		atomic_store(&g_unwritten, false);   /* RikuGame */
 		logf_(DIATOM_LOG_INFO, "save: flushed %zu bytes to %s",
 		      g_sram_size, g_sram_path);
 	}
