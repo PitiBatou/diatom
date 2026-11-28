@@ -77,9 +77,10 @@
 
 /* A RUN from the launcher: the game's tag, its file and the recording to
  * replay, "" for none. A recording of another core or another game (by the
- * files' names) is refused. A replay's core becomes a copy of the file named, loaded apart
- * from the one the player's games run on: it starts as new, and keeps its
- * own files in the replay's folder whenever it asked where that is. */
+ * files' names) is refused. A replay's core becomes a copy of the file
+ * named, loaded apart from the one the player's games run on: it carries
+ * nothing over from them, and keeps its own files in the replay's folder
+ * whenever it asked where that is. */
 void rg_replay_run(const char *tag, char *core, size_t core_cap, const char *rom, const char *replay);
 
 /* The core's environment is bound, before its game loads: the input callback

@@ -722,10 +722,10 @@ static bool copy_file(const char *from, const char *to, const struct stat *st)
 }
 
 /* The core named, as a file of the replay's own: loaded apart from the one
- * the player's games run on, it starts as new and keeps its files in the
- * replay's folder, whenever it asked where that is. The copy is on the
- * recording's card, where the memory it is mapped into can be given back,
- * and is made once for each version of the core. */
+ * the player's games run on, it carries nothing over from them and keeps its
+ * files in the replay's folder, whenever it asked where that is. The copy is
+ * on the recording's card, where the memory it is mapped into can be given
+ * back, and is made once for each version of the core. */
 static void own_core(char *core, size_t cap)
 {
 	char to[2200], dir[1100];
