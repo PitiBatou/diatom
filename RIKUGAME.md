@@ -401,7 +401,8 @@ each gets its joypad when a pad claims that player
 players by press: the first external pad joins player 1, the next are 2 to
 4, and a pad that goes keeps its player. The launcher's Reassign arrives as
 `/tmp/arcs-pads-assign`. A player's pad going mid-game taps MENU and is
-written to `/tmp/arcs-pads-lost` for the launcher to say whose. The device's
+written to `/tmp/arcs-pads-lost` for the launcher to say whose; a replay,
+which the launcher would stop at that MENU, plays on. The device's
 own input nodes are found by name, so a pad plugged in at boot can't take
 their place.
 

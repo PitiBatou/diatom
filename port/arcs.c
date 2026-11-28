@@ -3033,7 +3033,11 @@ void diatom_port_input_poll(void)
 		/* On a claimed controller's loss, synthesize a one-frame MENU
 		 * tap and publish the player in PADS_LOST. */
 		/* Not when MENU is held: letting go of it opens the menu already */
-		if (pads_take_lost() && !menu_held) tap = 2;
+		if (pads_take_lost() && !menu_held) {
+			/* A replay plays on without its pads, and has nobody to tell */
+			if (atomic_load(&g_replay)) unlink(PADS_LOST);
+			else                        tap = 2;
+		}
 		/* The screen moved (output_follow) and the launcher's
 		 * settings are the other's: MENU too, noted first, so the launcher
 		 * sends this screen's and resumes without its menu. A MENU held
