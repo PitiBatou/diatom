@@ -1684,7 +1684,7 @@ typedef struct {
 	perf_cpu_times cpu;
 	unsigned long long gpu_ns;
 	int      gpu_fd;
-	uint64_t shown, repeats, draw_us, draws, osd_us, osd_n;
+	uint64_t repeats, draw_us, draws, osd_us, osd_n;
 	uint32_t dropped0;
 	bool     profiling_on;
 	perf_canvas canvas;
@@ -1832,7 +1832,7 @@ static void perf_take(perf_sampler *st, perf_sample *s)
 	char buf[4096];
 	uint64_t now = diatom_port_now_us();
 	uint32_t head = atomic_load_explicit(&g_perf_head, memory_order_acquire);
-	uint64_t shown = g_stat_shown, repeats = g_stat_repeats, draw_us = g_stat_draw_us,
+	uint64_t repeats = g_stat_repeats, draw_us = g_stat_draw_us,
 	         draws = g_stat_draws, osd_us = g_perf_osd_us, osd_n = g_perf_osd_n;
 	perf_cpu_times cpu;
 	perf_gpu_info gpu;
@@ -1896,7 +1896,6 @@ static void perf_take(perf_sampler *st, perf_sample *s)
 		if (dd) s->draw_ms = (double)perf_delta(draw_us, st->draw_us) / (double)dd / 1000.0;
 		if (on) s->osd_ms = (double)perf_delta(osd_us, st->osd_us) / (double)on / 1000.0;
 	}
-	(void)shown;
 
 	/* The CPU: all, each core, the clock, cooling's cap and the temperature */
 	perf_read("/proc/stat", buf, sizeof buf);
@@ -1971,7 +1970,6 @@ static void perf_take(perf_sampler *st, perf_sample *s)
 
 	st->head = head;
 	st->t_us = now;
-	st->shown = shown;
 	st->repeats = repeats;
 	st->draw_us = draw_us;
 	st->draws = draws;

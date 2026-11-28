@@ -31,7 +31,6 @@ bool diatom_rewind_step(void);
 /* The speed: 0 off, else 1 to 4 saved states a frame. Off at each game's
  * start, as fast forward's is reset. Step: 1, 2, 3, 4, off. */
 int  diatom_rewind_speed(void);
-int  diatom_rewind_speed_step(void);
 void diatom_rewind_set_speed(int speed);   /* 0 to 4 */
 void diatom_rewind_off(void);
 

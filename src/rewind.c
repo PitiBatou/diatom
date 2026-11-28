@@ -275,12 +275,6 @@ bool diatom_rewind_step(void)
 
 int diatom_rewind_speed(void) { return g_speed_rw; }
 
-int diatom_rewind_speed_step(void)
-{
-	g_speed_rw = (g_speed_rw + 1) % 5;
-	return g_speed_rw;
-}
-
 void diatom_rewind_set_speed(int speed)
 {
 	g_speed_rw = speed < 0 ? 0 : speed > 4 ? 4 : speed;
