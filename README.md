@@ -90,4 +90,4 @@ a Brick, diatom peaks at **8.2 to 8.4 MB** with FCEUmm running.
 - Each core replayed takes one of those 16 places until the next boot, so the fifth different core replayed in one boot is refused.
 - While a game is recorded its clock runs on frames: fast forward puts it ahead of the real time, the in-game menu behind, and it steps to the real time when the recording ends. Record is for benchmark runs.
 - A zipped game for a core that wants a file path (Genesis Plus GX, PicoDrive, Beetle SuperGrafx) leaves its extracted ROM in `/tmp`, which is memory, until the next boot.
-- Rewind is off for the PlayStation, whose state is over the 2 MB limit.
+- Rewind is off where a game's save state is over the 2 MB limit: the PlayStation, the Saturn and the ST-V.
