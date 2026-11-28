@@ -251,6 +251,15 @@ each choice. RIKUGAME.md maps where we differ from upstream; RECORDS.md
   the same file is not), so it starts as new, takes the replay's folder
   whenever it asks, and carries nothing over from the games played before.
   It takes one of the 16 resident places for each core replayed.
+- **A replay crosses versions of a core; play doesn't** (2026-11-28). A
+  state's header has the core's version, and Yabanjin's has its commit
+  ("0.5.2 (Yabause 0.9.15) 4d7624f1"), so a recording made on one build
+  loaded no state on the next, where comparing the two builds on the same
+  play is what the recorder is for. A replay never touches the player's
+  data, and a state the core can't take ends it at once, so its own reader
+  asks for the same core by name and lets `unserialize` decide. In play a
+  refused state is the safe answer (the game starts normally), so
+  `diatom_state_load` is unchanged.
 - **As many pending options as a core has options** (96, upstream's 32): a
   replay sets every option its recording had off its default before the
   core declares any, and the 33rd was refused.

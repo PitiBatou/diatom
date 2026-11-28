@@ -221,7 +221,11 @@ player's games run on, with a save folder of its own in
 writes none, takes no state from the launcher and writes none, loads no
 achievements and keeps no rewind; `SETOPT`, `SETDISC`, `SAVE`, `LOAD` and
 `SETCHEEVOS` are refused. A `RUN` whose core or game isn't the recording's,
-by the files' names, is refused before anything loads. The port records it as `<game> (replay)`, its
+by the files' names, is refused before anything loads. A recording made on
+another version of the core is replayed: the replay reads its states itself
+(`state_read`), asks only that the core's name is the same, and leaves the
+rest to the core's `unserialize`; a game's own states keep
+`diatom_state_load`'s exact version. The port records it as `<game> (replay)`, its
 summary adding `replay=1`, `replay_of=`, `replay_frames=`,
 `replay_compared=` and `desync_frame=` (the first frame whose picture
 differed, or `none`).
@@ -265,7 +269,9 @@ and `DIATOM_REPLAY_PRESS` holds buttons down in it: for tests.
   of line; a replay on the core started afresh, with other options and
   buttons held, ends on the same frame in the same state with every hash
   the same; a changed button is told apart, another core's recording and
-  another game's refused, and the recorder's state loads as diatom's own.
+  another game's refused, and the recorder's state loads as diatom's own;
+  the recording replays the same on a core that says another version, where
+  a game refuses its state, and not on a core of another name.
   `make check-saves` (`test/saves.py`) replays a recording in the desktop
   diatom with a launcher's `resume=`, `exit_state=`, `preview=` and
   `cheevos=` set and `SAVE`, `SETOPT` and `LOAD` sent during it and from its

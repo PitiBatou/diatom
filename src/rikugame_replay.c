@@ -135,7 +135,7 @@ uint64_t rg_replay_hash(const void *data, unsigned w, unsigned h, size_t pitch, 
 
 /* ---- states, written off the frame loop ------------------------------------- */
 
-/* save.c's header, which diatom_state_load reads */
+/* save.c's header, which diatom_state_load reads and state_read below */
 struct state_header {
 	char     magic[8];
 	uint32_t version;
@@ -200,6 +200,55 @@ static bool snapshot(const char *path)
 	if (pthread_create(&g_writer, NULL, state_write, j) == 0) g_writing = true;
 	else state_write(j);
 	return true;
+}
+
+/* A recording's state into the core, for its replay. As diatom_state_load
+ * reads one, but for the version: a state of another version of the same
+ * core is handed over, said once a replay, and the core's own unserialize
+ * decides. A replay is a test on files of its own, and playing one build's
+ * recording on another build is what it is for; a game's own states keep
+ * diatom_state_load's exact match. */
+static bool state_read(const char *path, bool *said)
+{
+	struct retro_system_info si;
+	struct state_header h;
+	const char *version;
+	uint8_t *buf;
+	FILE *f;
+	bool ok;
+
+	if (!g_c || !g_c->unserialize || !(f = fopen(path, "rb"))) return false;
+	if (fread(&h, 1, sizeof h, f) != sizeof h || memcmp(h.magic, "DIATOMST", 8) || h.version != 1) {
+		fprintf(stderr, "diatom: replay: %s is not a state\n", path);
+		fclose(f);
+		return false;
+	}
+	h.core_name[sizeof h.core_name - 1] = '\0';
+	h.core_version[sizeof h.core_version - 1] = '\0';
+	memset(&si, 0, sizeof si);
+	g_c->get_system_info(&si);
+	version = si.library_version ? si.library_version : "?";
+	if (strcmp(h.core_name, si.library_name ? si.library_name : "?")) {
+		fprintf(stderr, "diatom: replay: %s is %s's state, this is %s\n", path, h.core_name,
+		        si.library_name ? si.library_name : "?");
+		fclose(f);
+		return false;
+	}
+	if (strcmp(h.core_version, version) && !*said) {
+		fprintf(stderr, "diatom: replay: states of %s %s given to %s\n", h.core_name, h.core_version, version);
+		*said = true;
+	}
+	if (!(buf = malloc(h.payload ? h.payload : 1)) || fread(buf, 1, h.payload, f) != h.payload) {
+		fprintf(stderr, "diatom: replay: %s is cut short\n", path);
+		free(buf);
+		fclose(f);
+		return false;
+	}
+	fclose(f);
+	ok = g_c->unserialize(buf, h.payload);
+	free(buf);
+	if (!ok) fprintf(stderr, "diatom: replay: the core refused %s\n", path);
+	return ok;
 }
 
 /* ---- recording ---------------------------------------------------------------- */
@@ -434,6 +483,7 @@ static struct {
 	long      end;
 	bool      ended;         /* by its end line */
 	bool      broken;        /* its state didn't load: it ends at once */
+	bool      version_said;  /* its states are another version's, and that was logged */
 	long      compared, differ, desync;
 } g_rp;
 
@@ -640,7 +690,7 @@ static void apply(void)
 			break;
 		case 's':
 			snprintf(path, sizeof path, "%s.%u.state", g_rp.base, e->a);
-			if (!g_c || !diatom_state_load(g_c, path))
+			if (!state_read(path, &g_rp.version_said))
 				fprintf(stderr, "diatom: replay: frame %ld: no state from %s\n", g_frame, path);
 			break;
 		}
@@ -828,7 +878,7 @@ void rg_replay_begin(double fps)
 	 * (the field Yabanjin weaves an interlaced picture from) */
 	if (g_rp.runs >= 0 && (((unsigned long)g_rp.runs ^ g_runs) & 1)) g_c->run();
 	snprintf(path, sizeof path, "%s.state", g_rp.base);
-	if (!diatom_state_load(g_c, path)) {
+	if (!state_read(path, &g_rp.version_said)) {
 		fprintf(stderr, "diatom: replay: no state from %s, so no replay\n", path);
 		g_rp.broken = true;
 	}

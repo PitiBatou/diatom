@@ -111,7 +111,8 @@ static size_t core_size(void) { return sizeof S; }
 static bool core_ser(void *d, size_t n) { if (n < sizeof S) return false; memcpy(d, &S, sizeof S); return true; }
 static bool core_unser(const void *d, size_t n) { if (n < sizeof S) return false; memcpy(&S, d, sizeof S); return true; }
 static void core_port(unsigned port, unsigned dev) { if (port < 4) c_dev[port] = dev; }
-static void core_info(struct retro_system_info *si) { si->library_name = "Fake"; si->library_version = "1.0"; }
+static const char *c_name = "Fake", *c_version = "1.0";
+static void core_info(struct retro_system_info *si) { si->library_name = c_name; si->library_version = c_version; }
 
 static bool d_set_eject(bool e) { c_tray = e; return true; }
 static bool d_get_eject(void) { return c_tray; }
@@ -430,6 +431,22 @@ int main(int argc, char **argv)
 		CHECK(frames > 150 && frames <= recorded && g_res_desync == -1, "cut short, it ran %ld frames", frames);
 	}
 	free(text);
+
+	/* ---- another build of the core: the recording's states are taken, and
+	 * play's own are not; a core of another name takes neither ---- */
+	c_version = "2.0";
+	frames = replay(base, &acc);
+	CHECK(frames == recorded && acc == acc_end && g_res_desync == -1,
+	      "on another version it ran %ld frames, the first picture to differ %ld", frames, g_res_desync);
+	load(false, "");
+	snprintf(path, sizeof path, "%s.state", base);
+	CHECK(!diatom_state_load(&g_core, path), "a game took a state of another version");
+	unload();
+	c_version = "1.0";
+	c_name = "Other";
+	frames = replay(base, &acc);
+	CHECK(frames == 0, "a core of another name ran %ld frames of the recording", frames);
+	c_name = "Fake";
 
 	/* ---- another core's recording, and none at all ---- */
 	snprintf(path, sizeof path, "%s.input", other);
