@@ -28,9 +28,13 @@ if os.path.exists(SOCK): os.unlink(SOCK)
 TAP = "/tmp/diatom-stateplane-tap"
 for ext in (".in.raw", ".out.raw"):
     if os.path.exists(TAP + ext): os.unlink(TAP + ext)
+# RikuGame: no window and no sound while it runs, as proto.py; the tap still
+# records what the port was handed
+ENV = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_RENDER_DRIVER="software",
+           SDL_AUDIODRIVER="dummy")
 p = subprocess.Popen([f"{ROOT}/build/desktop/diatom", "--socket", SOCK,
                       "--tap-audio", TAP],
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=ENV)
 for _ in range(100):
     if os.path.exists(SOCK): break
     time.sleep(0.05)

@@ -870,8 +870,13 @@ build only if one is there. `check-saves` takes about 15 s then.
 
 `check-cheevos` links `-lm`, as rcheevos uses `fmod`.
 
+The integration tests run the desktop diatom with SDL's dummy video and audio,
+so a check opens no window and plays no sound.
+
 - **Ours:** the `test/` files named above.
-- **Hooks:** `Makefile` (`check`, `check-all`, our targets, `$(BATTERY)`).
+- **Hooks:**
+  - `Makefile` (`check`, `check-all`, our targets, `$(BATTERY)`).
+  - `test/stateplane.py`: SDL's dummy drivers, as `test/proto.py` has them.
 - **Checks:** `make check-all`.
 
 ## Markers
