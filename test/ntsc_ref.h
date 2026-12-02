@@ -95,7 +95,7 @@ static inline unsigned ref_frame(int family, bool hires, const unsigned short *i
 	if (family == REF_NONE || ih > REF_H || iw < 16) return 0;
 	if (family == REF_MEGA) {
 		if (iw == 320) ow = MD_NTSC_OUT_WIDTH(iw);
-		else if (iw == 256) ow = SMS_NTSC_OUT_WIDTH(iw);
+		else if (iw == 256 || iw == 248 || iw == 240) ow = SMS_NTSC_OUT_WIDTH(iw);
 		else return 0;
 		for (y = 0; y < ih; y++) {
 			if (iw == 320) ref_md_blit(ref_md, in + y * row, (int)iw, out + y * ow);

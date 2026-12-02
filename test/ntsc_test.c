@@ -174,6 +174,32 @@ int main(void)
 			}
 		}
 	}
+	/* The other cores by their names, each in its family's filters: the
+	 * Master System with its borders hidden, a SNES's hi-res, a
+	 * PlayStation's 368; and armNES, which keeps its own filter, none */
+	{
+		static const struct { const char *name; int family; } NAMED[] = {
+			{ "Genesis Plus GX", REF_MEGA }, { "armSNES", REF_PCE }, { "armPSX", REF_WIDE },
+			{ "armNES", REF_NONE },
+		};
+		static const struct { unsigned w, h; } NAMED_SIZES[] = {
+			{ 320, 224 }, { 256, 224 }, { 248, 192 }, { 240, 224 }, { 512, 224 }, { 368, 240 },
+		};
+
+		g_signal = 0;
+		ref_tables(g_signal);
+		for (i = 0; i < sizeof NAMED / sizeof NAMED[0]; i++) {
+			g_family = NAMED[i].family;
+			rg_ntsc_stop();
+			rg_ntsc_core(NAMED[i].name);
+			rg_ntsc_option("rikugame_ntsc", SIGNALS[g_signal]);
+			for (k = 0; k < sizeof NAMED_SIZES / sizeof NAMED_SIZES[0]; k++) {
+				fill_noise(NAMED_SIZES[k].w, NAMED_SIZES[k].h);
+				snprintf(what, sizeof what, "noise, %s", NAMED[i].name);
+				compare(what, NAMED_SIZES[k].w, NAMED_SIZES[k].h);
+			}
+		}
+	}
 	/* Off, and a core without the look: every frame left alone */
 	rg_ntsc_option("rikugame_ntsc", "disabled");
 	g_family = REF_NONE;

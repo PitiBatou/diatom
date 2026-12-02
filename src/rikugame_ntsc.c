@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
-/* An NTSC look for PicoDrive, Beetle SuperGrafx, PCSX ReARMed and
- * Yabanjin. See src/rikugame_ntsc.h.
+/* An NTSC look for Genesis Plus GX, PicoDrive, Beetle SuperGrafx, armSNES,
+ * PCSX ReARMed, armPSX and Yabanjin. See src/rikugame_ntsc.h.
  *
  * A work based on blargg's blitters, so under their licence, the GNU Lesser
  * General Public License 2.1 or later (vendor/blargg/LICENSE.txt).
@@ -34,8 +34,11 @@
 #define OUT_W 1280                 /* wider than any filtered row */
 #define OUT_H 512
 
-/* WIDE: a console whose modes span the others' pixel clocks (PlayStation,
- * Saturn); each width takes the filter whose clock it is closest to */
+/* MEGA: the Mega Drive's and Master System's filters, as Genesis Plus GX
+ * chooses them. PCE: snes_ntsc at every width, for the consoles on the
+ * SNES's 5.37 MHz pixel clock (PC Engine, SNES). WIDE: a console whose
+ * modes span the others' pixel clocks (PlayStation, Saturn); each width
+ * takes the filter whose clock it is closest to. */
 enum { NONE, MEGA, PCE, WIDE };
 
 /* Four pixels' sums. GCC's vector types: NEON on the ARC-S, SSE on a PC. */
@@ -90,9 +93,10 @@ bool rg_ntsc_option(const char *key, const char *value)
 void rg_ntsc_core(const char *name)
 {
 	g_family = !name ? NONE
-	         : !strcmp(name, "PicoDrive") ? MEGA
-	         : !strncmp(name, "Beetle SuperGrafx", 17) || !strncmp(name, "Beetle PCE", 10) ? PCE
-	         : !strcmp(name, "PCSX-ReARMed") || !strncmp(name, "Yabanjin", 8) ? WIDE
+	         : !strcmp(name, "PicoDrive") || !strcmp(name, "Genesis Plus GX") ? MEGA
+	         : !strncmp(name, "Beetle SuperGrafx", 17) || !strncmp(name, "Beetle PCE", 10) ||
+	           !strcmp(name, "armSNES") ? PCE
+	         : !strcmp(name, "PCSX-ReARMed") || !strcmp(name, "armPSX") || !strncmp(name, "Yabanjin", 8) ? WIDE
 	         : NONE;
 	/* And at load, for a signal sent before the core was known */
 	g_ready = false;
@@ -166,8 +170,8 @@ static bool make_tables(void)
 	if (g_family != PCE && !make_md(md[g_signal])) return false;
 	if (g_family != MEGA && !make_snes(snes[g_signal])) return false;
 	fprintf(stderr, "diatom: NTSC look %s for %s\n", SIGNALS[g_signal],
-	        g_family == MEGA ? "PicoDrive" : g_family == PCE ? "Beetle SuperGrafx"
-	        : "PCSX ReARMed or Yabanjin");
+	        g_family == MEGA ? "the Mega Drive's filters" : g_family == PCE ? "snes_ntsc"
+	        : "the PlayStation's or the Saturn's widths");
 	g_ready = true;
 	return true;
 }
@@ -409,9 +413,11 @@ bool rg_ntsc_frame(void **frame, size_t *cap, const void *data, unsigned *w, uns
 	if (g_signal < 0 || g_family == NONE || !rgb565 || ih > OUT_H || iw < 16) return false;
 	if (!g_ready && !make_tables()) return false;
 	if (g_family == MEGA) {
-		/* As Genesis Plus GX: the 320-wide mode (H40) md_ntsc, 256 sms_ntsc */
+		/* As Genesis Plus GX: the 320-wide mode (H40) md_ntsc, 256 sms_ntsc;
+		 * and sms_ntsc on a Master System's 248 and 240, its side borders
+		 * hidden */
 		if (iw == 320) filter = MD;
-		else if (iw == 256) filter = SMS;
+		else if (iw == 256 || iw == 248 || iw == 240) filter = SMS;
 		else return false;
 	} else if (g_family == WIDE && iw > 288 && iw <= 400) {
 		/* PlayStation 320 and 368, Saturn 320 and 352: about the Mega Drive's
