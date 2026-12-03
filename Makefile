@@ -28,7 +28,7 @@ LDFLAGS += -lz
 # a leftover x86 main.o in a device link fails late and confusingly.
 BUILD := build/$(PORT)
 # RikuGame
-SRC   := src/main.c src/cheevos.c src/core.c src/env.c src/scale.c src/audio.c src/save.c src/proto.c src/options.c src/zip.c src/levels.c src/rewind.c src/rikugame_ports.c src/rikugame_ntsc.c src/rikugame_lcd.c src/rikugame_hotkeys.c src/rikugame_disc.c src/rikugame_replay.c src/rikugame_states.c port/$(PORT).c
+SRC   := src/main.c src/cheevos.c src/core.c src/env.c src/scale.c src/audio.c src/save.c src/proto.c src/options.c src/zip.c src/levels.c src/rewind.c src/rikugame_ports.c src/rikugame_ntsc.c src/rikugame_lcd.c src/rikugame_hotkeys.c src/rikugame_disc.c src/rikugame_replay.c src/rikugame_states.c src/rikugame_cores.c port/$(PORT).c
 OBJ   := $(SRC:%.c=$(BUILD)/%.o)
 BIN   := $(BUILD)/diatom
 CONFORM := $(BUILD)/diatom-conform
@@ -158,8 +158,8 @@ $(BUILD)/%.o: %.c
 # backend exists. Cheap to check, so check it.
 # Mechanical checks, each guarding a rule that decays the moment nothing fails
 # when it is broken: check-seam has held since day one for exactly that reason.
-# RikuGame: check-replay, check-saves, check-states
-check: check-seam check-cheevos check-proto check-port check-stateplane check-rewind check-hotkeys check-perf check-disc check-discs check-options check-protosend check-padrules check-shared check-ntsc check-lcd check-replay check-saves check-states
+# RikuGame: check-replay, check-saves, check-states, check-cores
+check: check-seam check-cheevos check-proto check-port check-stateplane check-rewind check-hotkeys check-perf check-disc check-discs check-options check-protosend check-padrules check-shared check-ntsc check-lcd check-replay check-saves check-states check-cores
 
 # RikuGame: every check, none skipped. `check` stays instant and offline,
 # running the integration tests against a desktop build only if one is
@@ -313,6 +313,14 @@ check-saves:
 	@if [ -e $(BIN) ]; then $(MAKE) --no-print-directory $(BIN) $(BATTERY); fi
 	@python3 test/saves.py >$(BUILD)/saves-test.log 2>&1 || { cat $(BUILD)/saves-test.log; exit 1; }
 	@echo "ok: battery saves in every game, a failed write tried again, a replay leaves the saves alone"
+
+# RikuGame: which cores the premap opens (src/rikugame_cores.c, test/cores.py),
+# on check-proto's terms. Its last case waits out the premap's five seconds.
+.PHONY: check-cores
+check-cores:
+	@if [ -e $(BIN) ]; then $(MAKE) --no-print-directory $(BIN) $(BATTERY); fi
+	@python3 test/cores.py >$(BUILD)/cores-test.log 2>&1 || { cat $(BUILD)/cores-test.log; exit 1; }
+	@echo "ok: the premap opens the cores the launcher names"
 
 # RikuGame: a game's save states kept apart by core (src/rikugame_states.c,
 # test/states_test.c); offline

@@ -823,6 +823,24 @@ The launcher sends:
   blending over several pictures, and an XRGB8888 frame. The expected colours come from a model
   of Super-Bit-Shader's GLSL and of Gambatte's rounding to 5 bits.
 
+## The cores opened at start
+
+TortOS has two editions, each with its own cores, in one cores folder. diatom
+opens only the ones in use: `PREMAP cores=nestopia,snes9x,...` names them, by
+short name. `src/rikugame_cores.c` keeps the list.
+
+- A `PREMAP` with no `cores=` opens the whole folder, as upstream does.
+- With `DIATOM_CORES_NAMED` in the environment, none is opened when no
+  `PREMAP` comes. TortOS's ARC-S `launch.sh` sets it.
+- A core not opened at start is opened by the `RUN` that asks for it.
+
+- **Ours:** `src/rikugame_cores.[ch]`, `test/cores.py`.
+- **Hooks:**
+  - `rg_cores_wanted` in `diatom_core_premap` (`src/core.c`);
+  - `rg_cores_name` at `PREMAP` (`src/main.c`) and `cores=` (`src/proto.c`);
+  - `SRC` and `check-cores` (`Makefile`).
+- **Checks:** `make check-cores`.
+
 ## Save states kept by core
 
 A state loads only on the core and version that wrote it. `src/rikugame_states.c`

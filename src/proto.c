@@ -250,6 +250,8 @@ static void parse_line(char *line, diatom_msg *out)
 		 * the launcher already passes paths for save states. */
 		else if (!strcmp(field, "cheevos"))
 			snprintf(out->cheevos, sizeof out->cheevos, "%s", v);
+		/* RikuGame: PREMAP's cores (src/rikugame_cores.h) */
+		else if (!strcmp(field, "cores")) snprintf(out->path, sizeof out->path, "%s", v);
 		/* RikuGame: a recording to replay, its path without an extension */
 		else if (!strcmp(field, "replay"))
 			snprintf(out->replay, sizeof out->replay, "%s", v);
