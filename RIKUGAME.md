@@ -812,6 +812,36 @@ The launcher sends:
   and blending over several pictures. The expected colours come from a model
   of Super-Bit-Shader's GLSL and of Gambatte's rounding to 5 bits.
 
+## Save states kept by core
+
+A state loads only on the core and version that wrote it. `src/rikugame_states.c`
+keeps each core's states apart, so a shelf can change core without losing any.
+At a game's start, once its core is loaded:
+
+- A state the core would refuse moves, with its picture, to
+  `cores/<core name and version>/` in the same folder. The folder's name has
+  FAT's forbidden characters as `_`.
+- This core's states kept there move back, where their slot is empty.
+
+The files in their usual place are then always the playing core's. The
+launcher's paths do not change. A state's header says whose it is, by
+`diatom_state_load`'s own rule. A state moved aside replaces only an older one
+of the same core, game and slot. Nothing else is deleted.
+
+The sort covers the auto state and slots 1 to 9 of one game. It needs an auto
+state's path, `<game>.auto.state`, in `RUN`'s `exit_state=` or `resume=`. A
+replay skips it. `STATES` tells the launcher that files moved.
+
+Battery saves (`.srm`) are not sorted: every core shares them.
+
+- **Ours:** `src/rikugame_states.[ch]`, `test/states_test.c`.
+- **Hooks:**
+  - `rg_states_sort` before the state is loaded (`src/main.c`);
+  - `rg_state_owner` (`src/save.c`);
+  - `SRC` and `check-states` (`Makefile`).
+- **Checks:** `make check-states` switches pretend cores and versions through
+  the real save and load, with a power cut between a picture and its state.
+
 ## Zips and resident cores
 
 `src/core.c` honours libretro's `block_extract`. A core that wants the

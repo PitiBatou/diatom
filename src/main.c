@@ -30,6 +30,7 @@
 #include "rikugame_hotkeys.h"   /* RikuGame: Select's hotkeys */
 #include "rikugame_disc.h"      /* RikuGame: the drive light and disc control */
 #include "rikugame_replay.h"    /* RikuGame: play recorded and replayed */
+#include "rikugame_states.h"   /* RikuGame */
 
 /* --- the frame the core last handed us ----------------------------------- */
 static void       *g_frame;
@@ -1415,6 +1416,10 @@ static int run_session_inner(const diatom_session *sn)
 	 * to load is not an error, it just means the game starts normally. That
 	 * fallback is what makes resume-by-default safe across a core update. */
 	diatom_save_init(g_core, g_policy.save_dir, sn->rom);
+	/* RikuGame: the game's states of other cores aside, this core's back. A
+	 * replay neither reads nor writes them. */
+	if (!rg_replay_on() && rg_states_sort(g_core, sn->state_exit ? sn->state_exit : sn->state_load))
+		diatom_proto_send("STATES");
 	if (sn->state_load && !diatom_state_load(g_core, sn->state_load))
 		printf("diatom: no usable state at %s; starting the game normally\n",
 		       sn->state_load);

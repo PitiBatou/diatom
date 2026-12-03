@@ -31,6 +31,7 @@
 #include "cheevos.h"
 #include "diatom.h"
 #include "rikugame_replay.h"   /* RikuGame */
+#include "rikugame_states.h"   /* RikuGame */
 
 /* Long enough that a churning game is not writing constantly, short enough
  * that a hard power cut cannot cost much. Graceful shutdown is covered
@@ -354,6 +355,29 @@ static bool version_twins(const char *have, const char *want)
 			return true;
 	}
 	return false;
+}
+
+/* RikuGame: whose a state is, by the rule diatom_state_load refuses one with
+ * (src/rikugame_states.h) */
+enum rg_owner rg_state_owner(diatom_core *c, const char *path, char *label, size_t n)
+{
+	struct state_header h;
+	struct retro_system_info si;
+	FILE *f = fopen(path, "rb");
+	bool ok;
+
+	if (!f) return RG_STATE_NONE;
+	ok = fread(&h, 1, sizeof h, f) == sizeof h &&
+	     !memcmp(h.magic, STATE_MAGIC, sizeof h.magic) && h.version == STATE_VERSION;
+	fclose(f);
+	if (!ok) return RG_STATE_NONE;
+	h.core_name[sizeof h.core_name - 1] = h.core_version[sizeof h.core_version - 1] = '\0';
+	snprintf(label, n, "%s %s", h.core_name, h.core_version);
+	memset(&si, 0, sizeof si);
+	c->get_system_info(&si);
+	return !strcmp(h.core_name, si.library_name ? si.library_name : "?") &&
+	       version_twins(h.core_version, si.library_version ? si.library_version : "?")
+	       ? RG_STATE_OURS : RG_STATE_OTHER;
 }
 
 bool diatom_state_load(diatom_core *c, const char *path)
