@@ -775,7 +775,9 @@ that plays a shelf, so a look is the same whichever core it is.
   Gambatte with its colorization off, or from armGBA's grayscale screen.
   They take one of Super-Bit-Shader's palettes (Frost, Jade, Sunset,
   Avocado) or one of Gambatte's (DMG, Pocket, Light, Swampy Ogre, DMG-GOLD,
-  BGB). Beetle NeoPop's eight shades take Frost, Jade or Sunset. Each pixel
+  BGB). Beetle NeoPop's eight shades take Frost, Jade or Sunset.
+  Super-Bit-Shader's are the colours its presets show, of its "Color
+  Corrected" pictures. Each pixel
   takes a colour by its luma. Only a frame that is all grey takes the
   palette. A colour frame passes unchanged.
 - **Colour correction** gives a colour screen the dimmer colours of its LCD.

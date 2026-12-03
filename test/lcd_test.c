@@ -62,11 +62,11 @@ int main(void)
 {
 	/* Gambatte's shades, colorization off: 248, 160, 80, 0 */
 	const uint16_t gb[4] = { grey(248), grey(160), grey(80), grey(0) };
-	const uint16_t gb_frost[4] = { 0xedd3, 0x06ba, 0x84bb, 0x2147 };
+	const uint16_t gb_frost[4] = { 0xf6f9, 0x5617, 0x6bb3, 0x10a3 };
 	/* Beetle NeoPop's eight: 15 - 2k in each nibble, times 17 */
 	const uint16_t ngp[8] = { grey(255), grey(221), grey(187), grey(153),
 	                          grey(119), grey(85), grey(51), grey(17) };
-	const uint16_t ngp_sunset[8] = { 0xe73c, 0xadb5, 0xcce7, 0xeb4d, 0x6b74, 0x524b, 0x3186, 0x0000 };
+	const uint16_t ngp_sunset[8] = { 0xef9d, 0xc658, 0xc54e, 0xc430, 0x6b71, 0x526a, 0x3186, 0x0000 };
 	/* 12-bit colours: red, green, blue, white, a brown, black */
 	const uint16_t col[6] = { 0xf800, 0x07e0, 0x001f, 0xffff, 0x8d48, 0x0000 };
 	const uint16_t ngpc_cc[6] = { 0xa209, 0x6429, 0x1af2, 0xef9d, 0x7b4a, 0x0000 };
@@ -104,6 +104,42 @@ int main(void)
 	f = frame_of(ngp, 8, 160, 152, 320);
 	run("ngp sunset", f, 160, 152, 320, ngp, ngp_sunset, 8);
 	free(f);
+	/* Every palette, as Super-Bit-Shader's "Color Corrected" pictures have it, on
+	 * Gambatte's greys and on armGBA's */
+	{
+		static const struct { const char *name; uint16_t to[4]; } GB[] = {
+			{ "frost", { 0xf6f9, 0x5617, 0x6bb3, 0x10a3 } },
+			{ "jade", { 0xef7c, 0xc58d, 0x4b8f, 0x4124 } },
+			{ "sunset", { 0xef3b, 0xcd0e, 0xa28c, 0x0148 } },
+			{ "avocado", { 0xef79, 0x95ac, 0x2b0e, 0x08a2 } },
+		};
+		static const struct { const char *name; uint16_t to[8]; } NGP[] = {
+			{ "frost", { 0xef9d, 0xc658, 0x75b8, 0x9cb6, 0x738e, 0x4a8b, 0x3186, 0x0000 } },
+			{ "jade", { 0xef9d, 0xc658, 0xad6e, 0x6d15, 0x836d, 0x4a8b, 0x3186, 0x0000 } },
+			{ "sunset", { 0xef9d, 0xc658, 0xc54e, 0xc430, 0x6b71, 0x526a, 0x3186, 0x0000 } },
+		};
+		const uint16_t arm[4] = { grey(255), grey(165), grey(82), grey(0) };
+		unsigned i;
+
+		for (i = 0; i < sizeof NGP / sizeof NGP[0]; i++) {
+			rg_lcd_option("rikugame_palette", NGP[i].name);
+			f = frame_of(ngp, 8, 160, 152, 320);
+			run(NGP[i].name, f, 160, 152, 320, ngp, NGP[i].to, 8);
+			free(f);
+		}
+		for (i = 0; i < 2 * sizeof GB / sizeof GB[0]; i++) {
+			const uint16_t *from = i & 1 ? arm : gb;
+
+			rg_lcd_stop();
+			rg_lcd_core(i & 1 ? "armGBA" : "Gambatte");
+			rg_lcd_option("rikugame_palette", GB[i / 2].name);
+			f = frame_of(from, 4, 160, 144, 320);
+			run(GB[i / 2].name, f, 160, 144, 320, from, GB[i / 2].to, 4);
+			free(f);
+		}
+		rg_lcd_stop();
+		rg_lcd_core("Beetle NeoPop");
+	}
 	/* Avocado is the Game Boy's alone */
 	rg_lcd_option("rikugame_palette", "avocado");
 	f = frame_of(ngp, 8, 160, 152, 320);

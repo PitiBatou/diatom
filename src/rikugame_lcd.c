@@ -9,36 +9,38 @@
 #define RG_COLOR_KEY   "rikugame_color_correction"
 #define RG_BLEND_KEY   "rikugame_blend"
 
-/* Super-Bit-Shader's palettes, from its shaders at commit 29bdee3a: the Game
-   Boy's "SBS - Game Boy (4-bit)" and the Neo Geo Pocket's "SBS - Neo Geo
-   Pocket (8-bit)" */
+/* Super-Bit-Shader's palettes at commit 29bdee3a, as its presets show them: the
+ * colours of its Development folders' "Color Corrected" pictures. Its shaders'
+ * own are stronger, as its presets mix them half and half with the grey
+ * picture (mix_frames, whose previous frame is the core's). */
+#define RGB8(r, g, b) { r / 255.0f, g / 255.0f, b / 255.0f }
 /* Gambatte's shades: a luma at or above a threshold takes its colour, the
    lightest first; below the last, the last colour */
 static const float GB_THRESH[3] = { 0.9f, 0.63f, 0.06f };
 static const float GB_PALETTES[][4][3] = {
 	{ /* frost */
-		{ 0.922f, 0.737f, 0.608f },   /* white */
-		{ 0.0f, 0.839f, 0.831f },   /* first */
-		{ 0.514f, 0.58f, 0.875f },   /* second */
-		{ 0.129f, 0.157f, 0.212f },   /* black */
+		RGB8(245, 221, 205),   /* white */
+		RGB8(86, 194, 192),   /* first */
+		RGB8(110, 118, 156),   /* second */
+		RGB8(16, 20, 27),   /* black */
 	},
 	{ /* jade */
-		{ 0.894f, 0.859f, 0.812f },   /* white */
-		{ 0.863f, 0.71f, 0.157f },   /* first */
-		{ 0.204f, 0.545f, 0.643f },   /* second */
-		{ 0.498f, 0.278f, 0.263f },   /* black */
+		RGB8(241, 237, 231),   /* white */
+		RGB8(196, 177, 106),   /* first */
+		RGB8(71, 114, 127),   /* second */
+		RGB8(63, 35, 33),   /* black */
 	},
 	{ /* sunset */
-		{ 0.894f, 0.816f, 0.71f },   /* white */
-		{ 0.922f, 0.596f, 0.224f },   /* first */
-		{ 0.957f, 0.278f, 0.439f },   /* second */
-		{ 0.0f, 0.325f, 0.498f },   /* black */
+		RGB8(241, 231, 218),   /* white */
+		RGB8(204, 163, 115),   /* first */
+		RGB8(167, 80, 101),   /* second */
+		RGB8(0, 41, 63),   /* black */
 	},
 	{ /* avocado */
-		{ 0.894f, 0.863f, 0.635f },   /* white */
-		{ 0.51f, 0.757f, 0.122f },   /* first */
-		{ 0.0f, 0.412f, 0.533f },   /* second */
-		{ 0.078f, 0.169f, 0.133f },   /* black */
+		RGB8(241, 237, 208),   /* white */
+		RGB8(151, 183, 102),   /* first */
+		RGB8(45, 97, 113),   /* second */
+		RGB8(10, 21, 17),   /* black */
 	},
 };
 /* Beetle NeoPop's shades: a luma at or above a threshold takes its colour, the
@@ -46,34 +48,34 @@ static const float GB_PALETTES[][4][3] = {
 static const float NGP_THRESH[7] = { 0.9f, 0.8f, 0.7f, 0.5f, 0.35f, 0.25f, 0.1f };
 static const float NGP_PALETTES[][8][3] = {
 	{ /* frost */
-		{ 0.902f, 0.902f, 0.902f },   /* white */
-		{ 0.69f, 0.714f, 0.667f },   /* first */
-		{ 0.2f, 0.722f, 0.808f },   /* second */
-		{ 0.592f, 0.569f, 0.843f },   /* third */
-		{ 0.427f, 0.427f, 0.427f },   /* fourth */
-		{ 0.282f, 0.31f, 0.439f },   /* fifth */
-		{ 0.184f, 0.184f, 0.184f },   /* sixth */
-		{ 0.0f, 0.0f, 0.0f },   /* black */
+		RGB8(242, 242, 242),   /* white */
+		RGB8(200, 203, 197),   /* first */
+		RGB8(117, 184, 197),   /* second */
+		RGB8(153, 149, 185),   /* third */
+		RGB8(113, 113, 113),   /* fourth */
+		RGB8(75, 80, 94),   /* fifth */
+		RGB8(47, 47, 47),   /* sixth */
+		RGB8(0, 0, 0),   /* black */
 	},
 	{ /* jade */
-		{ 0.902f, 0.902f, 0.902f },   /* white */
-		{ 0.69f, 0.714f, 0.667f },   /* first */
-		{ 0.616f, 0.663f, 0.196f },   /* second */
-		{ 0.235f, 0.655f, 0.737f },   /* third */
-		{ 0.58f, 0.392f, 0.376f },   /* fourth */
-		{ 0.259f, 0.29f, 0.392f },   /* fifth */
-		{ 0.184f, 0.184f, 0.184f },   /* sixth */
-		{ 0.0f, 0.0f, 0.0f },   /* black */
+		RGB8(242, 242, 242),   /* white */
+		RGB8(200, 203, 197),   /* first */
+		RGB8(173, 176, 118),   /* second */
+		RGB8(110, 161, 173),   /* third */
+		RGB8(130, 108, 105),   /* fourth */
+		RGB8(75, 80, 91),   /* fifth */
+		RGB8(47, 47, 47),   /* sixth */
+		RGB8(0, 0, 0),   /* black */
 	},
 	{ /* sunset */
-		{ 0.902f, 0.902f, 0.902f },   /* white */
-		{ 0.69f, 0.714f, 0.667f },   /* first */
-		{ 0.804f, 0.612f, 0.212f },   /* second */
-		{ 0.941f, 0.42f, 0.435f },   /* third */
-		{ 0.42f, 0.424f, 0.651f },   /* fourth */
-		{ 0.318f, 0.282f, 0.345f },   /* fifth */
-		{ 0.184f, 0.184f, 0.184f },   /* sixth */
-		{ 0.0f, 0.0f, 0.0f },   /* black */
+		RGB8(242, 242, 242),   /* white */
+		RGB8(200, 203, 197),   /* first */
+		RGB8(195, 169, 117),   /* second */
+		RGB8(201, 132, 135),   /* third */
+		RGB8(110, 111, 139),   /* fourth */
+		RGB8(81, 78, 85),   /* fifth */
+		RGB8(47, 47, 47),   /* sixth */
+		RGB8(0, 0, 0),   /* black */
 	},
 };
 /* Gambatte's palettes (gambatte-libretro 77f2567, libgambatte/libretro/gbcpalettes.h, GPL-2.0):

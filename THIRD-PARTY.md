@@ -83,7 +83,8 @@ is compiled in.
 
 - **Super-Bit-Shader** by Digiflower5 (AshleyPikachu), on base code by
   hunterk, https://github.com/AshleyPikachu/Super-Bit-Shader, commit
-  29bdee3: the Game Boy's and the Neo Geo Pocket's palettes, and its settings
+  29bdee3: the Game Boy's and the Neo Geo Pocket's palettes, as its "Color
+  Corrected" pictures have them, and its settings
   for the colour shaders. **Public domain**, as each shader file states.
 - **gbc-color, gba-color and vba-color** ("Color Mangler") by Pokefan531 and
   hunterk, as Super-Bit-Shader ships them: the colour correction of the Game

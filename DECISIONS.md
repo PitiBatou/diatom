@@ -399,6 +399,19 @@ branch differs from upstream.
   state loaded before its first frame replace the clock, so the time spent
   off is lost. With no file, a frame first would leave the clock at 0.
 
+## Super-Bit-Shader's palettes
+
+- **The colours are those of its "Color Corrected" pictures, not its
+  shaders'.** Its presets run two passes. The first sets the palette. The
+  second, `mix_frames`, averages with RetroArch's previous frame, which is the
+  core's grey picture. The shaders' own colours are strong to make up for it:
+  alone, they are up to 86 levels from the README's pictures. The corrected
+  ones are within 4 on the ARC-S's 16-bit colours, with Gambatte and with
+  armGBA, in Fydo's Magic Tiles. Greys of 255, 173, 89 and 0 in the mix give
+  its 16 Game Boy colours to within 1.
+- **The other half of the mix, the frame before, is Interframe Blending.** It
+  is a row of its own.
+
 ## Rewind
 
 - **One capture per host turn, even in fast forward.** Each save costs
