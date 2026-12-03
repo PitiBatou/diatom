@@ -1,14 +1,18 @@
-/* An NTSC look for cores that have none of their own.
+/* An NTSC look, the one Video Signal of every console the launcher shows
+ * it for; those cores' own filters stay off. armNES keeps its own, which
+ * works from the NES's palette entries, so it isn't listed.
  *
  * blargg's filters (vendor/blargg, LGPL 2.1) on the frame a core hands over,
- * before diatom keeps it: PicoDrive (32X) gets the Mega Drive's own, as
- * Genesis Plus GX chooses them, md_ntsc on a 320-wide frame and sms_ntsc on a
- * 256-wide one; Beetle SuperGrafx (PC Engine) gets snes_ntsc, exact in its
- * 256-wide mode (the same 5.37 MHz pixel clock) and close in the wider ones,
- * as Mesen2 does. PCSX ReARMed (PlayStation) and Yabanjin (Saturn) span
- * both clocks: md_ntsc from 289 to 400 wide (320, 352, 368; exact at 320),
- * snes_ntsc at 256; their hi-res modes (512 to 704) unfiltered. RGB565
- * frames only.
+ * before diatom keeps it. Genesis Plus GX (Mega Drive, Sega CD, Master
+ * System) and PicoDrive (32X) get the Mega Drive's own, as Genesis Plus GX
+ * chooses them: md_ntsc on a 320-wide frame, sms_ntsc on a 256-wide one and
+ * on a Master System's 248 and 240 with its side borders hidden. Beetle
+ * SuperGrafx (PC Engine) and armSNES (SNES) get snes_ntsc,
+ * exact at 256 wide (the same 5.37 MHz pixel clock) and close in the wider
+ * modes, as Mesen2 does; 512 wide is the SNES's hi-res. PCSX ReARMed and
+ * armPSX (PlayStation) and Yabanjin (Saturn) span both clocks: md_ntsc from
+ * 289 to 400 wide (320, 352, 368; exact at 320), snes_ntsc at 256; their
+ * hi-res modes (512 to 704) unfiltered. RGB565 frames only.
  *
  * The launcher chooses the signal as a core option of our own,
  * rikugame_ntsc=disabled|composite|svideo|rgb|monochrome, which

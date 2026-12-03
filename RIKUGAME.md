@@ -688,22 +688,26 @@ Beetle SuperGrafx's, PCSX ReARMed's and Yabanjin's
   - one call in `src/options.c`.
 - **Checks:** none.
 
-## The NTSC look for the 32X, PC Engine, PlayStation and Saturn
+## The NTSC look
 
-PicoDrive, Beetle SuperGrafx, PCSX ReARMed and Yabanjin have no NTSC filter
-of their own. `src/rikugame_ntsc.c` applies blargg's (`vendor/blargg`, LGPL
-2.1) to each frame the core hands over. It draws straight into the frame
-diatom keeps.
+This is the Video Signal of every console shelf but the NES's. The launcher
+holds the cores' own filters off, those of Genesis Plus GX and armSNES, so
+only this one draws. armNES keeps its own: it makes the picture from the
+NES's palette entries, which only the core has. `src/rikugame_ntsc.c` applies blargg's (`vendor/blargg`,
+LGPL 2.1) to each frame the core hands over. It draws straight into the
+frame diatom keeps.
 
-Each core takes the filter that fits it:
+Each core takes the filter that fits it, by the name it gives at load:
 
-- **PicoDrive** takes the Mega Drive's, as Genesis Plus GX does: `md_ntsc`
-  at 320 wide, `sms_ntsc` at 256.
-- **Beetle SuperGrafx** takes `snes_ntsc`. It is exact in the 256-wide mode,
-  which has the same 5.37 MHz pixel clock. It is an approximation in 352 and
-  512, as Mesen2's is.
-- **The PlayStation and Saturn** span both clocks, so each width takes the
-  nearer filter:
+- **Genesis Plus GX and PicoDrive** take the Mega Drive's, as Genesis Plus
+  GX chooses them: `md_ntsc` at 320 wide, `sms_ntsc` at 256. A Master
+  System with its side borders hidden, at 248 or 240, takes `sms_ntsc` too.
+- **Beetle SuperGrafx and armSNES** take `snes_ntsc`. It is exact at 256
+  wide, which has the same 5.37 MHz pixel clock on the PC Engine and the
+  SNES. It is an approximation in 352 and 512, as Mesen2's is.
+  512 is the SNES's hi-res.
+- **The PlayStation and Saturn** (PCSX ReARMed, armPSX, Yabanjin) span both
+  clocks, so each width takes the nearer filter:
   - `snes_ntsc` at 256;
   - `md_ntsc` from 289 to 400 (320, 352, 368). It is exact at 320;
   - their hi-res modes (512 to 704) stay unfiltered.
@@ -743,6 +747,7 @@ tables are made at load and when the signal changes, never on a game frame.
     blitters and with the kernels. It compares each pixel, under
     AddressSanitizer. The frames are noise, every colour at every place in a
     chunk, two-colour patterns, shaded ramps and a made-up game screen.
+  - Each core's name is checked to take its family's filters.
   - It also runs his `md_ntsc` blitter on the 15-bit table. That table's
     entries for black, white and the six colours between are checked against
     his own table's.

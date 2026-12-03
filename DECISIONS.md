@@ -90,7 +90,13 @@ branch differs from upstream.
   Metroid's Select changes the weapon. 250 ms, or any other button, makes
   it the game's. So a held Select and Select+Start still work.
 
-## NTSC look (32X, PC Engine, PlayStation, Saturn)
+## NTSC look
+
+- **One filter for every console but the NES.** Genesis Plus GX's own
+  filter and armSNES's are held off by the launcher, so the look is the
+  same on every core. Genesis Plus GX gets md_ntsc and sms_ntsc as it chose
+  them itself; armSNES gets snes_ntsc as Snes9x did. armNES keeps its own,
+  which needs the NES's palette entries.
 
 - **Tables are built while the game is paused.** snes_ntsc's take about
   50 ms. Built on a game frame, they stall the paced loop until its
