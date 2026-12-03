@@ -25,6 +25,7 @@
 #include "levels.h"
 #include "rikugame_ports.h"   /* RikuGame: multitaps */
 #include "rikugame_ntsc.h"    /* RikuGame: the NTSC look */
+#include "rikugame_lcd.h"     /* RikuGame: the handhelds' palettes and colours */
 #include "rewind.h"   /* RikuGame: rewind */
 #include "rikugame_hotkeys.h"   /* RikuGame: Select's hotkeys */
 #include "rikugame_disc.h"      /* RikuGame: the drive light and disc control */
@@ -457,10 +458,14 @@ void diatom_on_video(const void *data, unsigned w, unsigned h, size_t pitch)
 	/* RikuGame: the picture as the core gave it, hashed for a recording or
 	 * against one (src/rikugame_replay.h) */
 	rg_replay_video(data, w, h, pitch, g_policy.pixfmt == DIATOM_PIX_RGB565 ? 2 : 4);
-	/* RikuGame: the NTSC look, for cores without one, drawn straight into
-	 * g_frame (src/rikugame_ntsc.h) */
-	if (rg_ntsc_frame(&g_frame, &g_frame_cap, data, &w, &h, &pitch,
-	                  g_policy.pixfmt == DIATOM_PIX_RGB565))
+	/* RikuGame: a handheld's palette or colours (src/rikugame_lcd.h), or the
+	 * NTSC look for cores without one (src/rikugame_ntsc.h), drawn straight
+	 * into g_frame */
+	if (rg_lcd_frame(&g_frame, &g_frame_cap, data, w, h, &pitch,
+	                 g_policy.pixfmt == DIATOM_PIX_RGB565))
+		data = NULL;
+	else if (rg_ntsc_frame(&g_frame, &g_frame_cap, data, &w, &h, &pitch,
+	                       g_policy.pixfmt == DIATOM_PIX_RGB565))
 		data = NULL;
 	need = pitch * h;
 	if (need > g_frame_cap) {
@@ -1319,6 +1324,7 @@ static int run_session_inner(const diatom_session *sn)
 	diatom_port_core_named(si.library_name ? si.library_name : "?",
 	                       si.library_version ? si.library_version : "?");
 	rg_ntsc_core(si.library_name);   /* RikuGame: which NTSC filter */
+	rg_lcd_core(si.library_name);    /* RikuGame: which palettes and colours */
 
 	/* Most cores declare their options during core open, but not all: some
 	 * wait until content is loaded, because what they offer depends on the
@@ -2052,6 +2058,7 @@ static int run_session_inner(const diatom_session *sn)
 	rg_replay_stop();       /* RikuGame: a recording's end line, a replay's result */
 	rg_ports_stop();        /* RikuGame: clears controller-device overrides */
 	rg_ntsc_stop();         /* RikuGame: and with no NTSC look */
+	rg_lcd_stop();          /* RikuGame: nor palette or colour correction */
 	rg_disc_reset();        /* RikuGame: the drive light goes out */
 
 	if (fast_frames)
@@ -2380,11 +2387,12 @@ int main(int argc, char **argv)
 			sn.filter = start_filter;
 			run_session(&sn);   /* its own ERROR/EXIT is the report */
 			/* RikuGame: also when the game never started, so what the launcher
-			 * sent for it (a multitap, the NTSC look, a starting disc) doesn't
+			 * sent for it (a multitap, the NTSC look, a palette, a starting disc) doesn't
 			 * wait for the next game */
 			rg_replay_stop();
 			rg_ports_stop();
 			rg_ntsc_stop();
+			rg_lcd_stop();
 			rg_disc_reset();
 
 			/* The options the launcher sent were for THAT game. Cores are

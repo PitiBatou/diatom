@@ -25,6 +25,7 @@
 
 #include "rikugame_ports.h"   /* RikuGame */
 #include "rikugame_ntsc.h"    /* RikuGame */
+#include "rikugame_lcd.h"     /* RikuGame */
 #include "rikugame_replay.h"  /* RikuGame */
 #include "diatom.h"
 
@@ -223,6 +224,7 @@ bool diatom_options_set(const char *key, const char *value)
 	/* RikuGame: a port's controller, not the core's option (src/rikugame_ports.h) */
 	if (rg_ports_option(key, value)) return true;
 	if (rg_ntsc_option(key, value)) return true;    /* RikuGame: the NTSC look */
+	if (rg_lcd_option(key, value)) return true;     /* RikuGame: palettes, colours */
 	if (rg_replay_holds()) return false;            /* RikuGame: a replay's are the recording's */
 
 	/* Recorded as INTENT, always, whether or not the core has declared this key

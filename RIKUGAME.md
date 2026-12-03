@@ -15,7 +15,7 @@ choice.
   `arcs_pads.h`, `arcs_pads_rules.h`, `arcs_shared.h`, `arcs_perf.h` and
   `arcs_disc.h`. It draws with GLES on KMS, as the Pixel 2's port does.
 - **Our own features:** `src/rewind.c`, `src/rikugame_ntsc.c`,
-  `src/rikugame_ports.c`, `src/rikugame_hotkeys.c`, `src/rikugame_disc.c` and
+  `src/rikugame_lcd.c`, `src/rikugame_ports.c`, `src/rikugame_hotkeys.c`, `src/rikugame_disc.c` and
   `src/rikugame_replay.c`. These files are wholly ours. Upstream's code
   reaches each through a few calls.
 - **Upstream's files:** every change carries a `RikuGame` marker. Each new
@@ -748,6 +748,44 @@ tables are made at load and when the signal changes, never on a game frame.
     his own table's.
   - `make PORT=arcs build/arcs/ntsc-bench` builds the benchmark that times
     both on the device.
+
+## The handhelds' palettes and colour correction
+
+`src/rikugame_lcd.c` applies Super-Bit-Shader's palettes and colour
+correction to each frame a core hands over, before diatom keeps it. Any Look
+draws over the result.
+
+- **Palettes** recolour the grey games: Frost, Jade and Sunset, and Avocado
+  on the Game Boy. Each pixel takes a colour by its luma, with SBS's
+  thresholds. Gambatte's four shades (its colorization off) and Beetle
+  NeoPop's eight each get a colour of their own. Only a frame that is all
+  grey takes the palette. A colour frame passes unchanged.
+- **Colour correction** gives a colour screen the dimmer colours of its LCD.
+  The Neo Geo Pocket Color takes Pokefan531's `gbc-color`, then his
+  `vba-color`. The Game Gear takes his `gba-color`, darkened. The settings
+  are SBS's.
+
+Each is a table of the 65,536 RGB565 colours, made when the option or the
+core changes. A frame is looked up pixel by pixel. The handhelds have 15-bit
+colour at most, so nothing is lost on the way in. SBS's frame blending and
+its Game Gear dither smoothing are not carried over. Gambatte has blending
+of its own.
+
+The launcher sends `rikugame_palette=off|frost|jade|sunset|avocado` and
+`rikugame_color_correction=off|on`.
+
+- **Ours:** `src/rikugame_lcd.[ch]`, `test/lcd_test.c`.
+- **Hooks:**
+  - `rg_lcd_frame` in `diatom_on_video`, before the NTSC look;
+  - `rg_lcd_core` at load;
+  - `rg_lcd_stop` at the game's end and after each `RUN` (`src/main.c`);
+  - `diatom_options_set` (`src/options.c`);
+  - `check-lcd` (`Makefile`).
+- **Checks:** `make check-lcd` runs made-up frames through each table:
+  Gambatte's and Beetle NeoPop's shades, colour frames left alone, rows
+  longer than the picture, and six colours through each colour correction.
+  The expected colours come from a model of SBS's GLSL. The tables match the
+  model in all 65,536 entries.
 
 ## Zips and resident cores
 
