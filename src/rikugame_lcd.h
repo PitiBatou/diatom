@@ -1,27 +1,32 @@
 /* The handhelds' screens: palettes for the grey ones, colour correction for
- * the colour ones.
+ * the colour ones, and frames blended as an LCD's slow pixels blend them.
  *
- * Super-Bit-Shader's (github.com/AshleyPikachu/Super-Bit-Shader, public
- * domain) palettes and colour correction, worked out per pixel on the frame
- * a core hands over, before diatom keeps it, so any Look draws over them:
+ * Each works on the frame a core hands over, before diatom keeps it, so any
+ * Look draws over it, and whichever core plays the shelf it is the same:
  *
- * - A palette recolours a grey game: Gambatte's four shades (its colorization
- *   off) and Beetle NeoPop's eight (a Neo Geo Pocket game), each to a colour by
- *   its luma, as SBS's shaders do with their thresholds. Only a frame whose
- *   every pixel is grey takes it; a colour frame passes untouched.
- * - Colour correction gives a colour screen the dimmer colours of its LCD:
- *   Pokefan531's gbc-color and vba-color chained for the Neo Geo Pocket
- *   Color, his gba-color darkened for the Game Gear, with SBS's settings.
+ * - A palette (rikugame_palette) recolours a grey game. Four shades of the
+ *   Game Boy, from Gambatte with its colorization off or armGBA's grayscale,
+ *   take a Super-Bit-Shader palette or one of Gambatte's; Beetle NeoPop's
+ *   eight take a Super-Bit-Shader one. A pixel takes its colour by its luma.
+ *   Only a frame whose every pixel is grey takes it; a colour frame passes
+ *   untouched.
+ * - Colour correction (rikugame_color_correction) gives a colour screen the
+ *   dimmer colours of its LCD: Pokefan531's gbc-color, gba-color and
+ *   vba-color, with Super-Bit-Shader's settings
+ *   (github.com/AshleyPikachu/Super-Bit-Shader, public domain).
+ * - Blending (rikugame_blend) mixes each picture with the one before it.
  *
- * Each is a table of the 65,536 RGB565 colours, made when the option or the
- * core changes, never on a game frame. The handhelds' colours are 15 bits
- * at most, so a frame loses nothing on the way in.
+ * The first two are tables of the 65,536 RGB565 colours, made when an option
+ * or the core changes, never on a game frame. The handhelds' colours are 15
+ * bits at most, so a frame loses nothing on the way in.
  *
- * The launcher sends rikugame_palette=off|frost|jade|sunset|avocado and
- * rikugame_color_correction=off|on as core options of our own, which
- * diatom_options_set hands here (src/options.c, hook). Hooks in src/main.c:
- * the core's name as it loads, each frame in diatom_on_video, and the end of
- * a game. */
+ * The launcher sends, as core options of our own which diatom_options_set
+ * hands here (src/options.c, hook):
+ * - rikugame_palette=off|frost|jade|sunset|avocado|dmg|pocket|light|ogre|gold|bgb
+ * - rikugame_color_correction=off|on|gbc|gba|ngpc|gg ("on": the core's own screen)
+ * - rikugame_blend=off|25|50|75: the share of the picture before, in per cent.
+ * Hooks in src/main.c: the core's name as it loads, each frame in
+ * diatom_on_video, and the end of a game. */
 #ifndef RIKUGAME_LCD_H
 #define RIKUGAME_LCD_H
 
@@ -31,7 +36,7 @@
 
 bool rg_lcd_option(const char *key, const char *value);
 void rg_lcd_core(const char *library_name);
-/* The frame in RGB565, w x h. Changed, it is written into *frame, grown
+/* The frame in RGB565, w x h. Changed (or blended with the last), it is written into *frame, grown
  * through *cap as realloc grows it, w * 2 bytes a row, with that pitch in
  * *pitch. False for a frame left alone, with nothing changed. */
 bool rg_lcd_frame(void **frame, size_t *cap, const void *data, unsigned w, unsigned h,

@@ -7,6 +7,7 @@
 
 #define RG_PALETTE_KEY "rikugame_palette"
 #define RG_COLOR_KEY   "rikugame_color_correction"
+#define RG_BLEND_KEY   "rikugame_blend"
 
 /* Super-Bit-Shader's palettes, from its shaders at commit 29bdee3a: the Game
    Boy's "SBS - Game Boy (4-bit)" and the Neo Geo Pocket's "SBS - Neo Geo
@@ -75,8 +76,27 @@ static const float NGP_PALETTES[][8][3] = {
 		{ 0.0f, 0.0f, 0.0f },   /* black */
 	},
 };
-static const char *const PALETTE_NAMES[] = { "frost", "jade", "sunset", "avocado" };
+/* Gambatte's palettes (gambatte-libretro 77f2567, libgambatte/libretro/gbcpalettes.h, GPL-2.0):
+ * GB - DMG, Pocket and Light; TWB64 168 - Swampy Ogre Green and TWB64 201 - DMG-GOLD by
+ * TheWolfBunny64 (deviantart.com/thewolfbunny64, Game Boy palettes); PixelShift 03 - BGB 0.3
+ * Emulator by PixelShift (gambatte-libretro issue 219). Lightest shade first. */
+static const uint32_t GB_PACKS[][4] = {
+	{ 0x578200, 0x317400, 0x005121, 0x00420C },
+	{ 0xA7B19A, 0x86927C, 0x535F49, 0x2A3325 },
+	{ 0x01CBDF, 0x01B6D5, 0x269BAD, 0x00778D },
+	{ 0xC1D62E, 0x9AAB24, 0x606B17, 0x39400D },
+	{ 0xA1B560, 0x80904C, 0x505A30, 0x30361C },
+	{ 0xE8FCCC, 0xACD490, 0x548C70, 0x142C38 },
+};
+/* Between the Game Boy's shades as the cores draw them, colorization off: Gambatte's 248, 160, 80
+ * and 0, armGBA's 255, 165, 82 and 0 */
+static const float GB_MID[3] = { 0.82f, 0.48f, 0.16f };
+
+/* rikugame_palette's values: the first four are Super-Bit-Shader's, the rest Gambatte's */
+static const char *const PALETTE_NAMES[] = { "frost", "jade", "sunset", "avocado",
+                                             "dmg", "pocket", "light", "ogre", "gold", "bgb" };
 #define N_PALETTES (int)(sizeof PALETTE_NAMES / sizeof PALETTE_NAMES[0])
+#define N_SBS 4
 
 /* Pokefan531's colour mangler (hunterk's), public domain, as SBS ships it:
  * the colour raised to a gamma, scaled by lum, through the matrix, then to
@@ -100,16 +120,27 @@ static const colour_pass NGPC_PASSES[] = {
 	{ 1.5f, 0.94f, 2.2f, GBA_M },
 	{ 2.81f, 1.0f, 1.45f, VBA_M },
 };
-/* Game Gear: gba-color, darken_screen 0.5 (2.2 + 0.5) */
+/* Game Gear: gba-color, darken_screen 0.5 (2.2 + 0.5). The Game Boy Advance takes the same: its
+   upstream default, 1.0, is for an unlit screen */
 static const colour_pass GG_PASSES[] = {
 	{ 2.7f, 0.94f, 2.2f, GBA_M },
 };
+/* Game Boy Color: gbc-color, lighten_screen 0.5 (2.2 - 0.5), Super-Bit-Shader's preset */
+static const colour_pass GBC_PASSES[] = {
+	{ 1.7f, 0.94f, 2.2f, GBA_M },
+};
 
 enum family { NONE, GB, NGP, GG };
+/* The screen whose colours rikugame_color_correction gives; CC_CORE is "on": the core's own */
+enum correction { CC_OFF, CC_CORE, CC_GBC, CC_GBA, CC_NGPC, CC_GG };
 
 static enum family g_family = NONE;
 static int         g_palette = -1;     /* PALETTE_NAMES index, -1 off */
-static bool        g_color;
+static enum correction g_color;
+static int         g_blend;            /* quarters of the previous picture: 0, 1, 2, 3 */
+static uint16_t   *g_prev;             /* the picture shown last, g_prev_w x g_prev_h */
+static size_t      g_prev_cap;
+static unsigned    g_prev_w, g_prev_h;
 static uint16_t   *g_pal_lut;          /* 65,536 entries, made for g_family and g_palette */
 static uint16_t   *g_cc_lut;           /* 65,536 entries, made for g_family */
 static bool        g_pal_ready, g_cc_ready;
@@ -140,12 +171,23 @@ static float luma(const float c[3])
 static bool make_palette(void)
 {
 	const float *thresh, (*cols)[3];
+	float packed[4][3];
 	int n, i, k;
 
 	if (g_palette < 0 || (g_family != GB && g_family != NGP)) return false;
 	if (g_family == NGP && g_palette >= (int)(sizeof NGP_PALETTES / sizeof NGP_PALETTES[0]))
-		return false;   /* Avocado is the Game Boy's alone */
-	if (g_family == GB) { thresh = GB_THRESH; cols = GB_PALETTES[g_palette]; n = 4; }
+		return false;   /* Avocado and Gambatte's are the Game Boy's alone */
+	if (g_family == GB && g_palette >= N_SBS) {
+		/* As Gambatte shows them: each channel to 5 bits its way (TO5BIT) */
+		for (i = 0; i < 4; i++) {
+			const uint32_t rgb = GB_PACKS[g_palette - N_SBS][i];
+
+			for (k = 0; k < 3; k++)
+				packed[i][k] = (float)(((rgb >> (16 - 8 * k) & 0xFF) * 0x1F * 2 + 0xFF) / (0xFF * 2)) / 31.0f;
+		}
+		thresh = GB_MID; cols = packed; n = 4;
+	}
+	else if (g_family == GB) { thresh = GB_THRESH; cols = GB_PALETTES[g_palette]; n = 4; }
 	else                { thresh = NGP_THRESH; cols = NGP_PALETTES[g_palette]; n = 8; }
 	if (!g_pal_lut && !(g_pal_lut = malloc(65536 * sizeof *g_pal_lut))) return false;
 	for (i = 0; i < 65536; i++) {
@@ -185,10 +227,17 @@ static bool make_correction(void)
 	const colour_pass *passes;
 	int n, i, k;
 
-	if (!g_color) return false;
-	if (g_family == NGP)     { passes = NGPC_PASSES; n = (int)(sizeof NGPC_PASSES / sizeof NGPC_PASSES[0]); }
-	else if (g_family == GG) { passes = GG_PASSES; n = (int)(sizeof GG_PASSES / sizeof GG_PASSES[0]); }
-	else return false;
+	enum correction cc = g_color;
+
+	if (cc == CC_CORE) cc = g_family == NGP ? CC_NGPC : g_family == GG ? CC_GG : CC_OFF;
+	n = 1;
+	switch (cc) {
+	case CC_NGPC: passes = NGPC_PASSES; n = (int)(sizeof NGPC_PASSES / sizeof NGPC_PASSES[0]); break;
+	case CC_GG:
+	case CC_GBA:  passes = GG_PASSES; break;
+	case CC_GBC:  passes = GBC_PASSES; break;
+	default:      return false;
+	}
 	if (!g_cc_lut && !(g_cc_lut = malloc(65536 * sizeof *g_cc_lut))) return false;
 	for (i = 0; i < 65536; i++) {
 		float c[3];
@@ -219,7 +268,17 @@ bool rg_lcd_option(const char *key, const char *value)
 		for (i = 0; value && i < N_PALETTES; i++)
 			if (!strcmp(value, PALETTE_NAMES[i])) g_palette = i;
 	} else if (!strcmp(key, RG_COLOR_KEY)) {
-		g_color = value && !strcmp(value, "on");
+		static const struct { const char *name; enum correction cc; } SCREENS[] = {
+			{ "on", CC_CORE }, { "gbc", CC_GBC }, { "gba", CC_GBA }, { "ngpc", CC_NGPC }, { "gg", CC_GG },
+		};
+
+		g_color = CC_OFF;
+		for (i = 0; value && i < (int)(sizeof SCREENS / sizeof SCREENS[0]); i++)
+			if (!strcmp(value, SCREENS[i].name)) g_color = SCREENS[i].cc;
+	} else if (!strcmp(key, RG_BLEND_KEY)) {
+		g_blend = !value ? 0 : !strcmp(value, "25") ? 1 : !strcmp(value, "50") ? 2 : !strcmp(value, "75") ? 3 : 0;
+		g_prev_w = 0;   /* the next picture starts afresh */
+		return true;
 	} else {
 		return false;
 	}
@@ -230,7 +289,7 @@ bool rg_lcd_option(const char *key, const char *value)
 void rg_lcd_core(const char *name)
 {
 	g_family = !name ? NONE
-	         : !strcmp(name, "Gambatte") ? GB
+	         : !strcmp(name, "Gambatte") || !strcmp(name, "armGBA") ? GB
 	         : !strcmp(name, "Beetle NeoPop") ? NGP
 	         : !strcmp(name, "Genesis Plus GX") ? GG
 	         : NONE;
@@ -241,7 +300,9 @@ void rg_lcd_core(const char *name)
 void rg_lcd_stop(void)
 {
 	g_palette = -1;
-	g_color = false;
+	g_color = CC_OFF;
+	g_blend = 0;
+	g_prev_w = 0;
 	g_family = NONE;
 	g_pal_ready = g_cc_ready = false;
 }
@@ -262,28 +323,18 @@ static inline unsigned not_grey(unsigned p)
 	return (r ^ b) | (g ^ r);
 }
 
-bool rg_lcd_frame(void **frame, size_t *cap, const void *data, unsigned w, unsigned h,
-                  size_t *pitch, bool rgb565)
+/* The frame's colours into out, w pixels a row: the palette's when every pixel is grey, else the
+ * correction's, else the frame as it is. False when neither table changes it. */
+static bool colour(uint16_t *out, const uint8_t *in, size_t pitch, unsigned w, unsigned h)
 {
-	const uint8_t *in = data;
-	uint16_t *out;
-	size_t need = (size_t)w * h * 2;
+	const uint16_t *lut = g_cc_ready ? g_cc_lut : NULL;
 	unsigned x, y;
 
-	if ((!g_pal_ready && !g_cc_ready) || !rgb565 || !w || !h) return false;
-	if (need > *cap) {
-		void *p = realloc(*frame, need);
-
-		if (!p) return false;
-		*frame = p;
-		*cap = need;
-	}
-	out = *frame;
 	if (g_pal_ready) {
 		unsigned acc = 0;
 
 		for (y = 0; y < h; y++) {
-			const uint16_t *row = (const uint16_t *)(in + y * *pitch);
+			const uint16_t *row = (const uint16_t *)(in + y * pitch);
 			uint16_t *o = out + (size_t)y * w;
 
 			for (x = 0; x < w; x++) {
@@ -291,19 +342,66 @@ bool rg_lcd_frame(void **frame, size_t *cap, const void *data, unsigned w, unsig
 				o[x] = g_pal_lut[row[x]];
 			}
 		}
-		if (!acc) {
-			*pitch = (size_t)w * 2;
-			return true;
-		}
+		if (!acc) return true;
 		/* A colour frame: a colour game, or a colour screen of one */
 	}
-	if (!g_cc_ready) return false;
 	for (y = 0; y < h; y++) {
-		const uint16_t *row = (const uint16_t *)(in + y * *pitch);
+		const uint16_t *row = (const uint16_t *)(in + y * pitch);
 		uint16_t *o = out + (size_t)y * w;
 
-		for (x = 0; x < w; x++) o[x] = g_cc_lut[row[x]];
+		if (lut) for (x = 0; x < w; x++) o[x] = lut[row[x]];
+		else memcpy(o, row, w * 2);
 	}
-	*pitch = (size_t)w * 2;
-	return true;
+	return lut != NULL;
+}
+
+/* The picture mixed with the one shown before it, g_blend quarters of that: what an LCD's slow
+ * pixels leave, and what makes a sprite drawn every other frame look half there. A picture of
+ * another size, or the first, is shown as it is. */
+static bool blend(uint16_t *out, unsigned w, unsigned h)
+{
+	const size_t n = (size_t)w * h;
+	const unsigned b = (unsigned)g_blend, a = 4 - b;
+	const bool same = g_prev_w == w && g_prev_h == h;
+	size_t i;
+
+	if (n * 2 > g_prev_cap) {
+		void *p = realloc(g_prev, n * 2);
+
+		if (!p) return false;
+		g_prev = p;
+		g_prev_cap = n * 2;
+	}
+	if (same)
+		for (i = 0; i < n; i++) {
+			const unsigned c = out[i], d = g_prev[i];
+			const unsigned rb = ((c & 0xF81F) * a + (d & 0xF81F) * b) >> 2;
+			const unsigned g = ((c & 0x07E0) * a + (d & 0x07E0) * b) >> 2;
+
+			out[i] = (uint16_t)((rb & 0xF81F) | (g & 0x07E0));
+		}
+	memcpy(g_prev, out, n * 2);
+	g_prev_w = w;
+	g_prev_h = h;
+	return same;
+}
+
+bool rg_lcd_frame(void **frame, size_t *cap, const void *data, unsigned w, unsigned h,
+                  size_t *pitch, bool rgb565)
+{
+	size_t need = (size_t)w * h * 2;
+	bool changed;
+
+	if ((!g_pal_ready && !g_cc_ready && !g_blend) || !rgb565 || !w || !h) return false;
+	if (need > *cap) {
+		void *p = realloc(*frame, need);
+
+		if (!p) return false;
+		*frame = p;
+		*cap = need;
+	}
+	changed = colour(*frame, data, *pitch, w, h);
+	if (g_blend) changed |= blend(*frame, w, h);
+	if (changed) *pitch = (size_t)w * 2;
+	return changed;
 }

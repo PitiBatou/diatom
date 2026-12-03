@@ -765,30 +765,39 @@ tables are made at load and when the signal changes, never on a game frame.
   - `make PORT=arcs build/arcs/ntsc-bench` builds the benchmark that times
     both on the device.
 
-## The handhelds' palettes and colour correction
+## The handhelds' palettes, colour correction and blending
 
-`src/rikugame_lcd.c` applies Super-Bit-Shader's palettes and colour
-correction to each frame a core hands over, before diatom keeps it. Any Look
-draws over the result.
+`src/rikugame_lcd.c` works on each frame a core hands over, before diatom
+keeps it. Any Look draws over the result. The same code serves every core
+that plays a shelf, so a look is the same whichever core it is.
 
-- **Palettes** recolour the grey games: Frost, Jade and Sunset, and Avocado
-  on the Game Boy. Each pixel takes a colour by its luma, with SBS's
-  thresholds. Gambatte's four shades (its colorization off) and Beetle
-  NeoPop's eight each get a colour of their own. Only a frame that is all
-  grey takes the palette. A colour frame passes unchanged.
+- **Palettes** recolour the grey games. The Game Boy's four shades come from
+  Gambatte with its colorization off, or from armGBA's grayscale screen.
+  They take one of Super-Bit-Shader's palettes (Frost, Jade, Sunset,
+  Avocado) or one of Gambatte's (DMG, Pocket, Light, Swampy Ogre, DMG-GOLD,
+  BGB). Beetle NeoPop's eight shades take Frost, Jade or Sunset. Each pixel
+  takes a colour by its luma. Only a frame that is all grey takes the
+  palette. A colour frame passes unchanged.
 - **Colour correction** gives a colour screen the dimmer colours of its LCD.
-  The Neo Geo Pocket Color takes Pokefan531's `gbc-color`, then his
-  `vba-color`. The Game Gear takes his `gba-color`, darkened. The settings
-  are SBS's.
+  The Game Boy Color takes Pokefan531's `gbc-color`. The Advance and the
+  Game Gear take his `gba-color`. The Neo Geo Pocket Color takes `gbc-color`,
+  then his `vba-color`. The settings are Super-Bit-Shader's. The Advance,
+  which it has no preset for, takes the Game Gear's.
+- **Blending** mixes each picture with the one shown before it, by 25, 50 or
+  75 %. It stands for the slow pixels of an LCD. A sprite drawn every other
+  frame then looks half there.
 
-Each is a table of the 65,536 RGB565 colours, made when the option or the
-core changes. A frame is looked up pixel by pixel. The handhelds have 15-bit
-colour at most, so nothing is lost on the way in. SBS's frame blending and
-its Game Gear dither smoothing are not carried over. Gambatte has blending
-of its own.
+Palettes and colour correction are tables of the 65,536 RGB565 colours, made
+when an option or the core changes. A frame is looked up pixel by pixel. The
+handhelds have 15-bit colour at most, so nothing is lost on the way in.
+Super-Bit-Shader's Game Gear dither smoothing is not carried over.
 
-The launcher sends `rikugame_palette=off|frost|jade|sunset|avocado` and
-`rikugame_color_correction=off|on`.
+The launcher sends:
+
+- `rikugame_palette=off|frost|jade|sunset|avocado|dmg|pocket|light|ogre|gold|bgb`;
+- `rikugame_color_correction=off|on|gbc|gba|ngpc|gg`. `on` is the core's own
+  screen, where it has one: Beetle NeoPop's and Genesis Plus GX's;
+- `rikugame_blend=off|25|50|75`.
 
 - **Ours:** `src/rikugame_lcd.[ch]`, `test/lcd_test.c`.
 - **Hooks:**
@@ -797,11 +806,11 @@ The launcher sends `rikugame_palette=off|frost|jade|sunset|avocado` and
   - `rg_lcd_stop` at the game's end and after each `RUN` (`src/main.c`);
   - `diatom_options_set` (`src/options.c`);
   - `check-lcd` (`Makefile`).
-- **Checks:** `make check-lcd` runs made-up frames through each table:
-  Gambatte's and Beetle NeoPop's shades, colour frames left alone, rows
-  longer than the picture, and six colours through each colour correction.
-  The expected colours come from a model of SBS's GLSL. The tables match the
-  model in all 65,536 entries.
+- **Checks:** `make check-lcd` runs made-up frames through each table: the
+  shades of Gambatte, armGBA and Beetle NeoPop, colour frames left alone,
+  rows longer than the picture, six colours through each colour correction,
+  and blending over several pictures. The expected colours come from a model
+  of Super-Bit-Shader's GLSL and of Gambatte's rounding to 5 bits.
 
 ## Zips and resident cores
 

@@ -86,8 +86,17 @@ is compiled in.
   29bdee3: the Game Boy's and the Neo Geo Pocket's palettes, and its settings
   for the colour shaders. **Public domain**, as each shader file states.
 - **gbc-color, gba-color and vba-color** ("Color Mangler") by Pokefan531 and
-  hunterk, as Super-Bit-Shader ships them: the colour correction of the Neo
-  Geo Pocket Color and the Game Gear. **Public domain**, as each file states.
+  hunterk, as Super-Bit-Shader ships them: the colour correction of the Game
+  Boy Color, the Advance, the Neo Geo Pocket Color and the Game Gear.
+  **Public domain**, as each file states.
+- **Gambatte's Game Boy palettes**, as colour values: GB - DMG, GB - Pocket
+  and GB - Light, from gambatte-libretro 77f2567
+  (https://github.com/libretro/gambatte-libretro,
+  `libgambatte/libretro/gbcpalettes.h`, **GPL-2.0**); TWB64 168 - Swampy Ogre
+  Green and TWB64 201 - DMG-GOLD by TheWolfBunny64
+  (https://www.deviantart.com/thewolfbunny64/gallery/69987002/game-boy-palettes);
+  PixelShift 03 - BGB 0.3 Emulator by PixelShift
+  (https://github.com/libretro/gambatte-libretro/issues/219).
 
 ## Libraries it links
 

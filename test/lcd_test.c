@@ -127,6 +127,71 @@ int main(void)
 	run("gg correction", f, 160, 144, 512, col, gg_cc, 6);
 	CHECK(rg_lcd_lookup(0xffff, false) == 0xf7be, "lookup of white");
 
+	/* Gambatte's palettes, on armGBA's greys: GB - DMG and BGB, each channel to 5 bits as Gambatte has it */
+	{
+		const uint16_t arg[4] = { grey(255), grey(165), grey(82), grey(0) };
+		const uint16_t dmg[4] = { 0x5c20, 0x3380, 0x0284, 0x0201 };
+		const uint16_t bgb[4] = { 0xe7f9, 0xaeb2, 0x546e, 0x1147 };
+		uint16_t *g4 = frame_of(arg, 4, 160, 144, 320);
+
+		rg_lcd_stop();
+		rg_lcd_core("armGBA");
+		rg_lcd_option("rikugame_palette", "dmg");
+		run("armGBA dmg", g4, 160, 144, 320, arg, dmg, 4);
+		rg_lcd_option("rikugame_palette", "bgb");
+		run("armGBA bgb", g4, 160, 144, 320, arg, bgb, 4);
+		free(g4);
+		/* and on Gambatte's */
+		rg_lcd_core("Gambatte");
+		g4 = frame_of(gb, 4, 160, 144, 320);
+		run("gambatte bgb", g4, 160, 144, 320, gb, bgb, 4);
+		free(g4);
+		/* Gambatte's are the Game Boy's alone */
+		rg_lcd_stop();
+		rg_lcd_core("Beetle NeoPop");
+		rg_lcd_option("rikugame_palette", "dmg");
+		g4 = frame_of(ngp, 8, 160, 152, 320);
+		run("ngp dmg", g4, 160, 152, 320, ngp, NULL, 8);
+		free(g4);
+	}
+
+	/* Corrections by screen, whatever the core: the Game Boy Color's and the Advance's */
+	{
+		const uint16_t gbc_cc[6] = { 0xe30e, 0x8669, 0x03da, 0xf7be, 0xa50e, 0x0000 };
+		const uint16_t gba_cc[6] = { 0xe30e, 0x8669, 0x03da, 0xf7be, 0x842a, 0x0000 };
+		uint16_t *c6 = frame_of(col, 6, 160, 144, 320);
+
+		rg_lcd_stop();
+		rg_lcd_core("mGBA");
+		rg_lcd_option("rikugame_color_correction", "gba");
+		run("gba correction, mGBA", c6, 160, 144, 320, col, gba_cc, 6);
+		rg_lcd_core("armGBA");
+		rg_lcd_option("rikugame_color_correction", "gbc");
+		run("gbc correction, armGBA", c6, 160, 144, 320, col, gbc_cc, 6);
+		/* "on" is the core's own screen: neither of these has one */
+		rg_lcd_option("rikugame_color_correction", "on");
+		run("on without a screen", c6, 160, 144, 320, col, NULL, 6);
+		free(c6);
+	}
+
+	/* Blending: each picture half the one before. The first, and one of another size, as they are */
+	{
+		const uint16_t white = 0xffff, black = 0x0000, half = 0x7bef, quarter = 0x39e7;
+		uint16_t *w = frame_of(&white, 1, 160, 144, 320), *k = frame_of(&black, 1, 160, 144, 320);
+
+		rg_lcd_stop();
+		rg_lcd_core("mGBA");
+		rg_lcd_option("rikugame_blend", "50");
+		run("blend, first", w, 160, 144, 320, &white, NULL, 1);
+		run("blend, black on white", k, 160, 144, 320, &black, &half, 1);
+		run("blend, black again", k, 160, 144, 320, &black, &quarter, 1);
+		run("blend, another size", k, 128, 144, 320, &black, NULL, 1);
+		rg_lcd_option("rikugame_blend", "off");
+		run("blend off", w, 160, 144, 320, &white, NULL, 1);
+		free(w);
+		free(k);
+	}
+
 	/* The end of a game turns everything off, for the next one */
 	rg_lcd_stop();
 	rg_lcd_core("Genesis Plus GX");
