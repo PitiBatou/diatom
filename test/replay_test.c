@@ -35,6 +35,7 @@ void diatom_proto_send(const char *fmt, ...) { (void)fmt; }
 void diatom_port_log(diatom_log_level level, const char *msg) { (void)level; (void)msg; }
 void diatom_cheevos_runtime_reset(void) {}
 bool rg_ntsc_option(const char *key, const char *value) { (void)key; (void)value; return false; }
+bool rg_lcd_option(const char *key, const char *value) { (void)key; (void)value; return false; }
 
 /* The port: its recording, and what a replay told it */
 static unsigned g_rec;

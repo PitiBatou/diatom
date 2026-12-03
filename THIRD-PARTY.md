@@ -75,6 +75,20 @@ ReARMed and Yabanjin.
   against, carries his `md_ntsc_blit` line for line, its pixels looked up in
   the 15-bit table; it is under the LGPL 2.1 or later too.
 
+## Super-Bit-Shader's palettes and the colour correction it ships
+
+`src/rikugame_lcd.c` carries their numbers: palettes, thresholds, matrices
+and gammas. Their formulas are written again in C as tables. No shader code
+is compiled in.
+
+- **Super-Bit-Shader** by Digiflower5 (AshleyPikachu), on base code by
+  hunterk, https://github.com/AshleyPikachu/Super-Bit-Shader, commit
+  29bdee3: the Game Boy's and the Neo Geo Pocket's palettes, and its settings
+  for the colour shaders. **Public domain**, as each shader file states.
+- **gbc-color, gba-color and vba-color** ("Color Mangler") by Pokefan531 and
+  hunterk, as Super-Bit-Shader ships them: the colour correction of the Neo
+  Geo Pocket Color and the Game Gear. **Public domain**, as each file states.
+
 ## Libraries it links
 
 None are carried in this repository or shipped with diatom. It links against

@@ -10,6 +10,7 @@
 /* What options.c calls that this test has no use for */
 bool rg_ports_option(const char *key, const char *value) { (void)key; (void)value; return false; }
 bool rg_ntsc_option(const char *key, const char *value) { (void)key; (void)value; return false; }
+bool rg_lcd_option(const char *key, const char *value) { (void)key; (void)value; return false; }
 bool rg_replay_holds(void) { return false; }
 void diatom_port_log(diatom_log_level level, const char *msg) { (void)level; (void)msg; }
 void diatom_proto_send(const char *fmt, ...) { (void)fmt; }
