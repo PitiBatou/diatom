@@ -12,6 +12,7 @@
 #include "../vendor/blargg/md_ntsc.h"
 #include "../vendor/blargg/sms_ntsc.h"
 #include "../vendor/blargg/snes_ntsc.h"
+#include "rikugame_ntsc.h"     /* rg_ntsc_setups: the signals' setups */
 
 enum { REF_NONE, REF_MEGA, REF_PCE, REF_WIDE };
 enum { REF_W = 1280, REF_H = 512 };
@@ -24,17 +25,19 @@ static unsigned     ref_phase;     /* the burst phase, a step on with each snes_
 /* The tables for one signal: 0 composite, 1 S-video, 2 RGB, 3 monochrome. */
 static inline void ref_tables(int signal)
 {
-	static const md_ntsc_setup_t *md[]     = { &md_ntsc_composite, &md_ntsc_svideo, &md_ntsc_rgb, &md_ntsc_monochrome };
-	static const sms_ntsc_setup_t *sms[]   = { &sms_ntsc_composite, &sms_ntsc_svideo, &sms_ntsc_rgb, &sms_ntsc_monochrome };
-	static const snes_ntsc_setup_t *snes[] = { &snes_ntsc_composite, &snes_ntsc_svideo, &snes_ntsc_rgb, &snes_ntsc_monochrome };
+	md_ntsc_setup_t md;
+	sms_ntsc_setup_t sms;
+	snes_ntsc_setup_t snes;
+
+	rg_ntsc_setups(signal, &md, &sms, &snes);   /* the signal's setups, diatom's own */
 
 	if (!ref_md)   ref_md = malloc((size_t)md_ntsc_rgb15_size * md_ntsc_entry_size * sizeof *ref_md);
 	if (!ref_sms)  ref_sms = calloc(1, sizeof *ref_sms);
 	if (!ref_snes) ref_snes = calloc(1, sizeof *ref_snes);
 	if (!ref_md || !ref_sms || !ref_snes) abort();
-	md_ntsc_init_rgb15(ref_md, md[signal]);
-	sms_ntsc_init(ref_sms, sms[signal]);
-	snes_ntsc_init(ref_snes, snes[signal]);
+	md_ntsc_init_rgb15(ref_md, &md);
+	sms_ntsc_init(ref_sms, &sms);
+	snes_ntsc_init(ref_snes, &snes);
 }
 
 /* md_ntsc_blit, its pixels looked up in the 15-bit table: his blitter line

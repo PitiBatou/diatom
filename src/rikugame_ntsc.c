@@ -70,7 +70,43 @@ static sms_ntsc_t *g_sms;
 static uint32_t   *g_md;           /* MD_COLOURS x MD_STRIDE */
 static uint32_t   *g_snes;         /* SN_COLOURS x SN_BURSTS x SN_STRIDE */
 
-static const char *const SIGNALS[] = { "composite", "svideo", "rgb", "monochrome" };
+static const char *const SIGNALS[] = { "composite", "svideo", "rgb", "monochrome", "rf" };
+enum { SIG_RF = 4 };
+
+/* RF: the composite signal through a modulator and a TV's tuner, a band
+ * narrower and less clean. Composite's setup with less detail (sharpness,
+ * resolution) and more of the colour carrier in it (artifacts, fringing,
+ * bleed), on both clocks. On the Nintendo clock (snes_ntsc) the fields are
+ * not merged either, as Snes9x's RF has them: each frame shows its own burst
+ * phase, so the colour fringes crawl. The Mega Drive's clock keeps one phase
+ * (md_ntsc, sms_ntsc model it so), and its fringes stay still on RF too. */
+#define RF_SHARPNESS  (-0.3)
+#define RF_RESOLUTION (-0.2)
+#define RF_ARTIFACTS  (0.3)
+#define RF_FRINGING   (0.3)
+#define RF_BLEED      (0.3)
+#define RF_FROM_COMPOSITE(s) do { \
+	(s).sharpness += RF_SHARPNESS; (s).resolution += RF_RESOLUTION; \
+	(s).artifacts += RF_ARTIFACTS; (s).fringing += RF_FRINGING; (s).bleed += RF_BLEED; \
+} while (0)
+
+void rg_ntsc_setups(int signal, md_ntsc_setup_t *md, sms_ntsc_setup_t *sms, snes_ntsc_setup_t *snes)
+{
+	static const md_ntsc_setup_t *mds[]     = { &md_ntsc_composite, &md_ntsc_svideo, &md_ntsc_rgb, &md_ntsc_monochrome };
+	static const sms_ntsc_setup_t *smss[]   = { &sms_ntsc_composite, &sms_ntsc_svideo, &sms_ntsc_rgb, &sms_ntsc_monochrome };
+	static const snes_ntsc_setup_t *sness[] = { &snes_ntsc_composite, &snes_ntsc_svideo, &snes_ntsc_rgb, &snes_ntsc_monochrome };
+	const int base = signal == SIG_RF ? 0 : signal;
+
+	*md = *mds[base];
+	*sms = *smss[base];
+	*snes = *sness[base];
+	if (signal == SIG_RF) {
+		RF_FROM_COMPOSITE(*md);
+		RF_FROM_COMPOSITE(*sms);
+		RF_FROM_COMPOSITE(*snes);
+		snes->merge_fields = 0;
+	}
+}
 
 static bool make_tables(void);
 
@@ -95,7 +131,7 @@ void rg_ntsc_core(const char *name)
 	g_family = !name ? NONE
 	         : !strcmp(name, "PicoDrive") || !strcmp(name, "Genesis Plus GX") ? MEGA
 	         : !strncmp(name, "Beetle SuperGrafx", 17) || !strncmp(name, "Beetle PCE", 10) ||
-	           !strcmp(name, "armSNES") ? PCE
+	           !strcmp(name, "armSNES") || !strcmp(name, "Snes9x") ? PCE
 	         : !strcmp(name, "PCSX-ReARMed") || !strcmp(name, "armPSX") || !strncmp(name, "Yabanjin", 8) ? WIDE
 	         : NONE;
 	/* And at load, for a signal sent before the core was known */
@@ -159,16 +195,18 @@ static bool make_snes(const snes_ntsc_setup_t *setup)
 
 static bool make_tables(void)
 {
-	static const md_ntsc_setup_t *md[]     = { &md_ntsc_composite, &md_ntsc_svideo, &md_ntsc_rgb, &md_ntsc_monochrome };
-	static const sms_ntsc_setup_t *sms[]   = { &sms_ntsc_composite, &sms_ntsc_svideo, &sms_ntsc_rgb, &sms_ntsc_monochrome };
-	static const snes_ntsc_setup_t *snes[] = { &snes_ntsc_composite, &snes_ntsc_svideo, &snes_ntsc_rgb, &snes_ntsc_monochrome };
+	md_ntsc_setup_t md;
+	sms_ntsc_setup_t sms;
+	snes_ntsc_setup_t snes;
+
+	rg_ntsc_setups(g_signal, &md, &sms, &snes);
 
 	if (g_family == MEGA) {
 		if (!g_sms && !(g_sms = calloc(1, sizeof *g_sms))) return false;
-		sms_ntsc_init(g_sms, sms[g_signal]);
+		sms_ntsc_init(g_sms, &sms);
 	}
-	if (g_family != PCE && !make_md(md[g_signal])) return false;
-	if (g_family != MEGA && !make_snes(snes[g_signal])) return false;
+	if (g_family != PCE && !make_md(&md)) return false;
+	if (g_family != MEGA && !make_snes(&snes)) return false;
 	fprintf(stderr, "diatom: NTSC look %s for %s\n", SIGNALS[g_signal],
 	        g_family == MEGA ? "the Mega Drive's filters" : g_family == PCE ? "snes_ntsc"
 	        : "the PlayStation's or the Saturn's widths");

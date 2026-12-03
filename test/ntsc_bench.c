@@ -41,7 +41,7 @@ static int ppm_load(const char *path)
 	return 1;
 }
 
-static const char *const SIGNALS[] = { "composite", "svideo", "rgb", "monochrome" };
+static const char *const SIGNALS[] = { "composite", "svideo", "rgb", "monochrome", "rf" };
 
 static double now_ns(void)
 {
@@ -164,7 +164,7 @@ int main(int argc, char **argv)
 		else if (!strcmp(a, "family=pce")) family = REF_PCE;
 		else if (!strcmp(a, "family=wide")) family = REF_WIDE;
 		else if (!strncmp(a, "signal=", 7)) {
-			for (s = 0; s < 4; s++) if (!strcmp(a + 7, SIGNALS[s])) signal = s;
+			for (s = 0; s < 5; s++) if (!strcmp(a + 7, SIGNALS[s])) signal = s;
 		} else if (sscanf(a, "size=%ux%u", &w, &h) == 2 && nsizes < 16) {
 			sizes[nsizes].family = w > 400 ? REF_PCE : REF_WIDE;
 			sizes[nsizes].w = w;

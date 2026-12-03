@@ -14,7 +14,7 @@
 
 enum { MAX_W = 720, MAX_H = 480, PAD = 8, GUARD = 64 };
 
-static const char *const SIGNALS[] = { "composite", "svideo", "rgb", "monochrome" };
+static const char *const SIGNALS[] = { "composite", "svideo", "rgb", "monochrome", "rf" };
 static const char *const CORES[] = { NULL, "PicoDrive", "Beetle SuperGrafx", "Yabanjin" };
 
 static unsigned short *g_in, *g_want;
@@ -111,11 +111,14 @@ static void patterns(unsigned w, unsigned h)
  * levels meet there. */
 static void corners(void)
 {
-	static const md_ntsc_setup_t *md[] = { &md_ntsc_composite, &md_ntsc_svideo, &md_ntsc_rgb, &md_ntsc_monochrome };
 	static md_ntsc_t his;
+	md_ntsc_setup_t md;
+	sms_ntsc_setup_t sms;
+	snes_ntsc_setup_t snes;
 	int c;
 
-	md_ntsc_init(&his, md[g_signal]);
+	rg_ntsc_setups(g_signal, &md, &sms, &snes);
+	md_ntsc_init(&his, &md);
 	for (c = 0; c < 8; c++) {
 		int his_entry = (c & 4 ? 7 << 6 : 0) | (c & 2 ? 7 << 3 : 0) | (c & 1 ? 7 : 0);    /* blue, green, red */
 		int entry = (c & 1 ? 31 << 10 : 0) | (c & 2 ? 31 << 5 : 0) | (c & 4 ? 31 : 0);     /* red, green, blue */
@@ -143,7 +146,7 @@ int main(void)
 	g_in = malloc((size_t)(MAX_W + PAD) * MAX_H * 2);
 	g_want = malloc((size_t)REF_W * REF_H * 2);
 	if (!g_in || !g_want) abort();
-	for (g_signal = 0; g_signal < 4; g_signal++) {
+	for (g_signal = 0; g_signal < (int)(sizeof SIGNALS / sizeof SIGNALS[0]); g_signal++) {
 		ref_tables(g_signal);
 		corners();
 		for (g_family = REF_MEGA; g_family <= REF_WIDE; g_family++) {
@@ -179,7 +182,7 @@ int main(void)
 	 * PlayStation's 368; and armNES, which keeps its own filter, none */
 	{
 		static const struct { const char *name; int family; } NAMED[] = {
-			{ "Genesis Plus GX", REF_MEGA }, { "armSNES", REF_PCE }, { "armPSX", REF_WIDE },
+			{ "Genesis Plus GX", REF_MEGA }, { "armSNES", REF_PCE }, { "Snes9x", REF_PCE }, { "armPSX", REF_WIDE },
 			{ "armNES", REF_NONE },
 		};
 		static const struct { unsigned w, h; } NAMED_SIZES[] = {
@@ -206,7 +209,7 @@ int main(void)
 	fill_noise(320, 224);
 	compare("noise, look off", 320, 224);
 	rg_ntsc_option("rikugame_ntsc", "composite");
-	rg_ntsc_core("Snes9x");
+	rg_ntsc_core("Gambatte");
 	compare("noise, another core", 320, 224);
 	rg_ntsc_stop();
 	if (g_failed) {

@@ -691,8 +691,8 @@ Beetle SuperGrafx's, PCSX ReARMed's and Yabanjin's
 ## The NTSC look
 
 This is the Video Signal of every console shelf but the NES's. The launcher
-holds the cores' own filters off, those of Genesis Plus GX and armSNES, so
-only this one draws. armNES keeps its own: it makes the picture from the
+holds the cores' own filters off, those of Genesis Plus GX, armSNES and
+Snes9x, so only this one draws. armNES keeps its own: it makes the picture from the
 NES's palette entries, which only the core has. `src/rikugame_ntsc.c` applies blargg's (`vendor/blargg`,
 LGPL 2.1) to each frame the core hands over. It draws straight into the
 frame diatom keeps.
@@ -702,7 +702,7 @@ Each core takes the filter that fits it, by the name it gives at load:
 - **Genesis Plus GX and PicoDrive** take the Mega Drive's, as Genesis Plus
   GX chooses them: `md_ntsc` at 320 wide, `sms_ntsc` at 256. A Master
   System with its side borders hidden, at 248 or 240, takes `sms_ntsc` too.
-- **Beetle SuperGrafx and armSNES** take `snes_ntsc`. It is exact at 256
+- **Beetle SuperGrafx, armSNES and Snes9x** take `snes_ntsc`. It is exact at 256
   wide, which has the same 5.37 MHz pixel clock on the PC Engine and the
   SNES. It is an approximation in 352 and 512, as Mesen2's is.
   512 is the SNES's hi-res.
@@ -725,8 +725,19 @@ The tables differ in their colours:
 - `snes_ntsc` keeps his 4 bits of red and blue and 5 of green.
 - `sms_ntsc` draws with his blitter.
 
-The launcher sends `rikugame_ntsc=composite|svideo|rgb|monochrome`. The
+**RF** is Composite as it leaves a modulator and a TV's tuner: less sharp,
+with more of the colour carrier left in the picture. `RF_FROM_COMPOSITE`
+(`src/rikugame_ntsc.c`) moves five of Composite's settings: sharpness and
+resolution down, artifacts, fringing and bleed up. It does so on every
+filter, so RF differs from Composite on the Sega clock as on the Nintendo
+one. On the Nintendo clock (`snes_ntsc`) the two fields are not merged
+either, as in Snes9x's RF. Each frame then shows its own burst phase, and the
+colour fringes crawl. blargg's Mega Drive filters keep one phase, so its
+fringes stay still.
+
+The launcher sends `rikugame_ntsc=composite|svideo|rgb|monochrome|rf`. The
 tables are made at load and when the signal changes, never on a game frame.
+`rg_ntsc_setups` gives a signal's setups, for diatom and for the check.
 
 - **Ours:**
   - `src/rikugame_ntsc.[ch]`;
