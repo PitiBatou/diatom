@@ -790,6 +790,8 @@ that plays a shelf, so a look is the same whichever core it is.
 Palettes and colour correction are tables of the 65,536 RGB565 colours, made
 when an option or the core changes. A frame is looked up pixel by pixel. The
 handhelds have 15-bit colour at most, so nothing is lost on the way in.
+armGBA's Game Boy and Game Boy Color frames are XRGB8888: they go through
+RGB565 and back, to the same colours.
 Super-Bit-Shader's Game Gear dither smoothing is not carried over.
 
 The launcher sends:
@@ -809,7 +811,7 @@ The launcher sends:
 - **Checks:** `make check-lcd` runs made-up frames through each table: the
   shades of Gambatte, armGBA and Beetle NeoPop, colour frames left alone,
   rows longer than the picture, six colours through each colour correction,
-  and blending over several pictures. The expected colours come from a model
+  blending over several pictures, and an XRGB8888 frame. The expected colours come from a model
   of Super-Bit-Shader's GLSL and of Gambatte's rounding to 5 bits.
 
 ## Save states kept by core

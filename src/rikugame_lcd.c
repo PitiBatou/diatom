@@ -386,20 +386,62 @@ static bool blend(uint16_t *out, unsigned w, unsigned h)
 	return same;
 }
 
+static bool grow(void **buf, size_t *cap, size_t need)
+{
+	void *p;
+
+	if (need <= *cap) return true;
+	if (!(p = realloc(*buf, need))) return false;
+	*buf = p;
+	*cap = need;
+	return true;
+}
+
+/* An XRGB8888 frame goes through RGB565 and back: armGBA hands over the Game
+ * Boy's and the Color's that way, and their 15-bit colours lose nothing */
+static void *g_low, *g_done;
+static size_t g_low_cap, g_done_cap;
+
+static bool frame32(void **frame, size_t *cap, const uint8_t *in, unsigned w, unsigned h, size_t *pitch)
+{
+	const size_t n = (size_t)w * h;
+	const uint16_t *from;
+	uint16_t *low;
+	uint32_t *out;
+	bool changed;
+	unsigned x, y;
+	size_t i;
+
+	if (!grow(&g_low, &g_low_cap, n * 2) || !grow(&g_done, &g_done_cap, n * 2)) return false;
+	low = g_low;
+	for (y = 0; y < h; y++) {
+		const uint32_t *row = (const uint32_t *)(in + y * *pitch);
+
+		for (x = 0; x < w; x++)
+			*low++ = (uint16_t)((row[x] >> 8 & 0xF800) | (row[x] >> 5 & 0x07E0) | (row[x] >> 3 & 0x001F));
+	}
+	changed = colour(g_done, g_low, (size_t)w * 2, w, h);
+	if (g_blend) changed |= blend(g_done, w, h);
+	if (!changed || !grow(frame, cap, n * 4)) return false;
+	from = g_done;
+	out = *frame;
+	for (i = 0; i < n; i++) {
+		const uint32_t r = from[i] >> 11, g = from[i] >> 5 & 0x3F, b = from[i] & 0x1F;
+
+		out[i] = (r << 3 | r >> 2) << 16 | (g << 2 | g >> 4) << 8 | (b << 3 | b >> 2);
+	}
+	*pitch = (size_t)w * 4;
+	return true;
+}
+
 bool rg_lcd_frame(void **frame, size_t *cap, const void *data, unsigned w, unsigned h,
                   size_t *pitch, bool rgb565)
 {
-	size_t need = (size_t)w * h * 2;
 	bool changed;
 
-	if ((!g_pal_ready && !g_cc_ready && !g_blend) || !rgb565 || !w || !h) return false;
-	if (need > *cap) {
-		void *p = realloc(*frame, need);
-
-		if (!p) return false;
-		*frame = p;
-		*cap = need;
-	}
+	if ((!g_pal_ready && !g_cc_ready && !g_blend) || !w || !h) return false;
+	if (!rgb565) return frame32(frame, cap, data, w, h, pitch);
+	if (!grow(frame, cap, (size_t)w * h * 2)) return false;
 	changed = colour(*frame, data, *pitch, w, h);
 	if (g_blend) changed |= blend(*frame, w, h);
 	if (changed) *pitch = (size_t)w * 2;

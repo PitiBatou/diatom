@@ -36,9 +36,10 @@
 
 bool rg_lcd_option(const char *key, const char *value);
 void rg_lcd_core(const char *library_name);
-/* The frame in RGB565, w x h. Changed (or blended with the last), it is written into *frame, grown
- * through *cap as realloc grows it, w * 2 bytes a row, with that pitch in
- * *pitch. False for a frame left alone, with nothing changed. */
+/* The frame in RGB565, or XRGB8888 when rgb565 is false, w x h. Changed, it is
+ * written into *frame in the same format, grown through *cap as realloc grows
+ * it, with no padding and that pitch in *pitch. False for a frame left as it
+ * is. */
 bool rg_lcd_frame(void **frame, size_t *cap, const void *data, unsigned w, unsigned h,
                   size_t *pitch, bool rgb565);
 void rg_lcd_stop(void);

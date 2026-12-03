@@ -192,6 +192,31 @@ int main(void)
 		free(k);
 	}
 
+	/* armGBA's Game Boy frames are XRGB8888: the same colours as in RGB565,
+	 * in their own format, from rows longer than the picture */
+	{
+		const uint32_t in[4] = { 0xFFFFFFFF, 0xA5A5A5, 0x525252, 0x000000 };
+		const uint32_t bgb[4] = { 0xE7FFCE, 0xADD794, 0x528E73, 0x102839 };
+		uint32_t *f = malloc(200 * 144 * 4);
+		void *out = NULL;
+		size_t cap = 0, pitch = 200 * 4;
+		const uint32_t *o;
+		unsigned k, bad = 0;
+
+		for (k = 0; k < 200 * 144; k++) f[k] = k % 200 < 160 ? in[k % 4] : 0xFF00FF;
+		rg_lcd_stop();
+		rg_lcd_core("armGBA");
+		CHECK(!rg_lcd_frame(&out, &cap, f, 160, 144, &pitch, false) && pitch == 800, "32-bit: no look, left alone");
+		rg_lcd_option("rikugame_palette", "bgb");
+		CHECK(rg_lcd_frame(&out, &cap, f, 160, 144, &pitch, false) && pitch == 640, "32-bit: the palette drawn");
+		o = out;
+		for (k = 0; o && k < 160 * 144; k++) bad += o[k] != bgb[k % 160 % 4];
+		CHECK(o && !bad, "32-bit BGB: %u pixels differ, the first four %06x %06x %06x %06x", bad,
+		      o ? o[0] : 0, o ? o[1] : 0, o ? o[2] : 0, o ? o[3] : 0);
+		free(out);
+		free(f);
+	}
+
 	/* The end of a game turns everything off, for the next one */
 	rg_lcd_stop();
 	rg_lcd_core("Genesis Plus GX");
