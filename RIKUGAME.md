@@ -861,7 +861,8 @@ The sort covers the auto state and slots 1 to 9 of one game. It needs an auto
 state's path, `<game>.auto.state`, in `RUN`'s `exit_state=` or `resume=`. A
 replay skips it. `STATES` tells the launcher that files moved.
 
-Battery saves (`.srm`) are not sorted: every core shares them.
+Battery saves (`.srm`) are not sorted: every core shares them. So is a Game Boy
+cartridge's clock (The cartridge's clock).
 
 - **Ours:** `src/rikugame_states.[ch]`, `test/states_test.c`.
 - **Hooks:**
@@ -870,6 +871,31 @@ Battery saves (`.srm`) are not sorted: every core shares them.
   - `SRC` and `check-states` (`Makefile`).
 - **Checks:** `make check-states` switches pretend cores and versions through
   the real save and load, with a power cut between a picture and its state.
+
+## The cartridge's clock
+
+A cartridge's clock (`RETRO_MEMORY_RTC`) is kept beside the battery save.
+
+- The Game Boy's is `<game>.rtc`, shared by Gambatte and armGBA.
+- Any other core's is `<game>.<core>.rtc`: Snes9x's and armSNES's layouts
+  differ.
+- It is written with each battery save and at the game's end. A blank clock
+  makes no file.
+- When a file was read and a state is to be resumed, a frame runs before the
+  state loads. armGBA then keeps the clock over the state's.
+- A replay reads and writes none.
+
+- **Ours:** `src/rikugame_clock.[ch]`, `test/clock_test.c`.
+- **Hooks:**
+  - `rg_clock_start` in `diatom_save_init`, `rg_clock_stage` in
+    `diatom_save_tick`, `rg_clock_write` in the writer, `rg_clock_flush` in
+    `diatom_save_flush` and `rg_clock_stop` in `diatom_save_shutdown`
+    (`src/save.c`);
+  - `rg_clock_read` and the frame, before the state is loaded (`src/main.c`);
+  - `SRC`, `check-clock`, `check-replay` and `check-states` (`Makefile`).
+- **Checks:** `make check-clock` runs pretend cores through the real save code:
+  a switch each way between Gambatte and armGBA, the SNES cores apart, a game
+  with no battery save and a replay.
 
 ## Zips and resident cores
 

@@ -23,6 +23,7 @@
 #include "cheevos.h"
 #include "diatom.h"
 #include "levels.h"
+#include "rikugame_clock.h"   /* RikuGame */
 #include "rikugame_ports.h"   /* RikuGame: multitaps */
 #include "rikugame_ntsc.h"    /* RikuGame: the NTSC look */
 #include "rikugame_lcd.h"     /* RikuGame: the handhelds' palettes and colours */
@@ -1422,6 +1423,13 @@ static int run_session_inner(const diatom_session *sn)
 	 * replay neither reads nor writes them. */
 	if (!rg_replay_on() && rg_states_sort(g_core, sn->state_exit ? sn->state_exit : sn->state_load))
 		diatom_proto_send("STATES");
+	/* RikuGame: armGBA keeps the cartridge's clock over a state's only once a
+	 * frame has run */
+	if (sn->state_load && rg_clock_read()) {
+		g_audio_warmup = true;
+		g_core->run();
+		g_audio_warmup = false;
+	}
 	if (sn->state_load && !diatom_state_load(g_core, sn->state_load))
 		printf("diatom: no usable state at %s; starting the game normally\n",
 		       sn->state_load);

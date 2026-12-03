@@ -386,6 +386,19 @@ branch differs from upstream.
   from its own copy. So the thread only says its write failed. The tick and
   the flush then write again, whatever the comparison says.
 
+## The cartridge's clock
+
+- **One file for both Game Boy cores.** Gambatte's is 8 bytes, the time the
+  clock started. armGBA's 80 bytes begin with the same 8, and armGBA reads a
+  file of Gambatte's. With a test cartridge, the clock a game sees is the same
+  after a switch each way.
+- **No write in between.** Both cores run the clock on the device's time, from
+  what the file says. An older file still gives the right time until the game
+  sets its clock, and games save after that.
+- **A frame before a resumed state, only when a file was read.** armGBA lets a
+  state loaded before its first frame replace the clock, so the time spent
+  off is lost. With no file, a frame first would leave the clock at 0.
+
 ## Rewind
 
 - **One capture per host turn, even in fast forward.** Each save costs
