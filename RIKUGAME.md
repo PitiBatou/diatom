@@ -783,9 +783,18 @@ that plays a shelf, so a look is the same whichever core it is.
   Game Gear take his `gba-color`. The Neo Geo Pocket Color takes `gbc-color`,
   then his `vba-color`. The settings are Super-Bit-Shader's. The Advance,
   which it has no preset for, takes the Game Gear's.
-- **Blending** mixes each picture with the one shown before it, by 25, 50 or
-  75 %. It stands for the slow pixels of an LCD. A sprite drawn every other
-  frame then looks half there.
+- **Blending** mixes each picture with those before it, as mGBA's libretro port
+  does:
+  - Simple is half this picture and half the last. A sprite drawn every other
+    frame looks half there, steadily.
+  - Smart is Simple only where a pixel alternates between pictures, so motion
+    isn't blurred.
+  - LCD Ghosting fades the last four pictures, as a slow LCD does.
+  - LCD Ghosting (Fast) is half this picture and half the mix shown before.
+
+  Gambatte's accurate ghosting (77f2567) swaps the weights of the last picture
+  and the third. The order here is mGBA's. Blending comes after the palette and
+  the colour correction.
 
 Palettes and colour correction are tables of the 65,536 RGB565 colours, made
 when an option or the core changes. A frame is looked up pixel by pixel. The
@@ -799,7 +808,7 @@ The launcher sends:
 - `rikugame_palette=off|frost|jade|sunset|avocado|dmg|pocket|light|ogre|gold|bgb`;
 - `rikugame_color_correction=off|on|gbc|gba|ngpc|gg`. `on` is the core's own
   screen, where it has one: Beetle NeoPop's and Genesis Plus GX's;
-- `rikugame_blend=off|25|50|75`.
+- `rikugame_blend=off|simple|smart|ghost|ghost_fast`.
 
 - **Ours:** `src/rikugame_lcd.[ch]`, `test/lcd_test.c`.
 - **Hooks:**

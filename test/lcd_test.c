@@ -174,22 +174,81 @@ int main(void)
 		free(c6);
 	}
 
-	/* Blending: each picture half the one before. The first, and one of another size, as they are */
+	/* Blending. Simple: a sprite drawn every other picture is half there in
+	 * each, and the first picture and one of another size are as they are */
 	{
-		const uint16_t white = 0xffff, black = 0x0000, half = 0x7bef, quarter = 0x39e7;
+		const uint16_t white = 0xffff, black = 0x0000, half = 0x8410;
 		uint16_t *w = frame_of(&white, 1, 160, 144, 320), *k = frame_of(&black, 1, 160, 144, 320);
 
 		rg_lcd_stop();
 		rg_lcd_core("mGBA");
-		rg_lcd_option("rikugame_blend", "50");
-		run("blend, first", w, 160, 144, 320, &white, NULL, 1);
-		run("blend, black on white", k, 160, 144, 320, &black, &half, 1);
-		run("blend, black again", k, 160, 144, 320, &black, &quarter, 1);
-		run("blend, another size", k, 128, 144, 320, &black, NULL, 1);
+		rg_lcd_option("rikugame_blend", "simple");
+		run("simple, first", w, 160, 144, 320, &white, NULL, 1);
+		run("simple, off", k, 160, 144, 320, &black, &half, 1);
+		run("simple, on", w, 160, 144, 320, &white, &half, 1);
+		run("simple, off again", k, 160, 144, 320, &black, &half, 1);
+		run("simple, another size", k, 128, 144, 320, &black, NULL, 1);
 		rg_lcd_option("rikugame_blend", "off");
 		run("blend off", w, 160, 144, 320, &white, NULL, 1);
+		/* Smart: a flicker is mixed; a change that stays isn't */
+		rg_lcd_option("rikugame_blend", "smart");
+		run("smart, first", k, 160, 144, 320, &black, NULL, 1);
+		run("smart, a change", w, 160, 144, 320, &white, &white, 1);
+		run("smart, kept", w, 160, 144, 320, &white, &white, 1);
+		run("smart, a change back", k, 160, 144, 320, &black, &black, 1);
+		run("smart, flickering", w, 160, 144, 320, &white, &white, 1);
+		run("smart, flicker known", k, 160, 144, 320, &black, &half, 1);
+		run("smart, flicker on", w, 160, 144, 320, &white, &half, 1);
 		free(w);
 		free(k);
+	}
+
+	/* The two ghostings against the cores' own formulas in floating point
+	 * (mGBA's libretro.c), over random pictures: within one step a channel,
+	 * as rounding may fall either side of a half */
+	{
+		static const char *const modes[] = { "ghost", "ghost_fast" };
+		enum { W = 64, H = 32, FRAMES = 40, PX = W * H };
+		static uint16_t in[FRAMES][PX];
+		static float acc[PX][3];
+		const float resp[4] = { 0.333f, 0.333f * 0.333f, 0.333f * 0.333f * 0.333f, 0.333f * 0.333f * 0.333f * 0.333f };
+		const int sh[3] = { 11, 5, 0 }, mask[3] = { 31, 63, 31 };
+		int m, f, i, c, k;
+
+		srand(1);
+		for (f = 0; f < FRAMES; f++) for (i = 0; i < PX; i++) in[f][i] = (uint16_t)rand();
+		for (m = 0; m < 2; m++) {
+			void *out = NULL;
+			size_t cap = 0;
+			int off = 0, exact = 0, all = 0;
+
+			rg_lcd_stop();
+			rg_lcd_core("mGBA");
+			rg_lcd_option("rikugame_blend", modes[m]);
+			for (i = 0; i < PX; i++) for (c = 0; c < 3; c++) acc[i][c] = (float)(in[0][i] >> sh[c] & mask[c]);
+			for (f = 0; f < FRAMES; f++) {
+				size_t pitch = W * 2;
+				bool ch = rg_lcd_frame(&out, &cap, in[f], W, H, &pitch, true);
+				const uint16_t *got = ch ? out : in[f];
+
+				for (i = 0; i < PX; i++) for (c = 0; c < 3; c++) {
+					float v = (float)(in[f][i] >> sh[c] & mask[c]);
+					int d;
+
+					if (m == 0) for (k = 0; k < 4; k++) {
+						float q = (float)(in[f - 1 - k < 0 ? 0 : f - 1 - k][i] >> sh[c] & mask[c]);
+
+						v += (q - v) * resp[k];
+					} else if (f) v = acc[i][c] = (v + acc[i][c]) / 2;
+					d = (got[i] >> sh[c] & mask[c]) - (int)(v + 0.5f);
+					all++;
+					exact += d == 0;
+					off += d < -1 || d > 1;
+				}
+			}
+			CHECK(!off && exact > all - all / 100, "%s: %d of %d channels off, %d exact", modes[m], off, all, exact);
+			free(out);
+		}
 	}
 
 	/* armGBA's Game Boy frames are XRGB8888: the same colours as in RGB565,

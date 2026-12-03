@@ -14,7 +14,8 @@
  *   dimmer colours of its LCD: Pokefan531's gbc-color, gba-color and
  *   vba-color, with Super-Bit-Shader's settings
  *   (github.com/AshleyPikachu/Super-Bit-Shader, public domain).
- * - Blending (rikugame_blend) mixes each picture with the one before it.
+ * - Blending (rikugame_blend) mixes each picture with those before it, as
+ *   mGBA's and Gambatte's Interframe Blending does.
  *
  * The first two are tables of the 65,536 RGB565 colours, made when an option
  * or the core changes, never on a game frame. The handhelds' colours are 15
@@ -24,7 +25,7 @@
  * hands here (src/options.c, hook):
  * - rikugame_palette=off|frost|jade|sunset|avocado|dmg|pocket|light|ogre|gold|bgb
  * - rikugame_color_correction=off|on|gbc|gba|ngpc|gg ("on": the core's own screen)
- * - rikugame_blend=off|25|50|75: the share of the picture before, in per cent.
+ * - rikugame_blend=off|simple|smart|ghost|ghost_fast
  * Hooks in src/main.c: the core's name as it loads, each frame in
  * diatom_on_video, and the end of a game. */
 #ifndef RIKUGAME_LCD_H

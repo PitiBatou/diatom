@@ -89,6 +89,13 @@ is compiled in.
   hunterk, as Super-Bit-Shader ships them: the colour correction of the Game
   Boy Color, the Advance, the Neo Geo Pocket Color and the Game Gear.
   **Public domain**, as each file states.
+- **Interframe blending** in `src/rikugame_lcd.c` follows the methods of mGBA's
+  and Gambatte's libretro ports (https://github.com/libretro/mgba at e31759b,
+  **MPL-2.0**, `src/platform/libretro/libretro.c`;
+  https://github.com/libretro/gambatte-libretro at 77f2567, **GPL-2.0**). LCD
+  Ghosting's response is Harlequin's Game Boy Classic Shader's. The
+  packed mix of two pixels is blargg's
+  (http://blargg.8bitalley.com/info/rgb_mixing.html).
 - **Gambatte's Game Boy palettes**, as colour values: GB - DMG, GB - Pocket
   and GB - Light, from gambatte-libretro 77f2567
   (https://github.com/libretro/gambatte-libretro,

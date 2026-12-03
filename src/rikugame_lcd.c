@@ -137,9 +137,14 @@ enum correction { CC_OFF, CC_CORE, CC_GBC, CC_GBA, CC_NGPC, CC_GG };
 static enum family g_family = NONE;
 static int         g_palette = -1;     /* PALETTE_NAMES index, -1 off */
 static enum correction g_color;
-static int         g_blend;            /* quarters of the previous picture: 0, 1, 2, 3 */
-static uint16_t   *g_prev;             /* the picture shown last, g_prev_w x g_prev_h */
-static size_t      g_prev_cap;
+/* How pictures are blended; the pictures shown last, before blending, newest
+ * at g_newest, each g_prev_w x g_prev_h; and Fast's running mix, each channel
+ * in 8.8 */
+enum blend_mode { BLEND_OFF, BLEND_SIMPLE, BLEND_SMART, BLEND_GHOST, BLEND_GHOST_FAST };
+static enum blend_mode g_blend;
+static uint16_t   *g_prev[4], *g_acc;
+static int         g_newest;
+static size_t      g_prev_cap;         /* pixels each of them holds */
 static unsigned    g_prev_w, g_prev_h;
 static uint16_t   *g_pal_lut;          /* 65,536 entries, made for g_family and g_palette */
 static uint16_t   *g_cc_lut;           /* 65,536 entries, made for g_family */
@@ -276,7 +281,14 @@ bool rg_lcd_option(const char *key, const char *value)
 		for (i = 0; value && i < (int)(sizeof SCREENS / sizeof SCREENS[0]); i++)
 			if (!strcmp(value, SCREENS[i].name)) g_color = SCREENS[i].cc;
 	} else if (!strcmp(key, RG_BLEND_KEY)) {
-		g_blend = !value ? 0 : !strcmp(value, "25") ? 1 : !strcmp(value, "50") ? 2 : !strcmp(value, "75") ? 3 : 0;
+		static const struct { const char *name; enum blend_mode mode; } MODES[] = {
+			{ "simple", BLEND_SIMPLE }, { "smart", BLEND_SMART },
+			{ "ghost", BLEND_GHOST }, { "ghost_fast", BLEND_GHOST_FAST },
+		};
+
+		g_blend = BLEND_OFF;
+		for (i = 0; value && i < (int)(sizeof MODES / sizeof MODES[0]); i++)
+			if (!strcmp(value, MODES[i].name)) g_blend = MODES[i].mode;
 		g_prev_w = 0;   /* the next picture starts afresh */
 		return true;
 	} else {
@@ -301,7 +313,7 @@ void rg_lcd_stop(void)
 {
 	g_palette = -1;
 	g_color = CC_OFF;
-	g_blend = 0;
+	g_blend = BLEND_OFF;
 	g_prev_w = 0;
 	g_family = NONE;
 	g_pal_ready = g_cc_ready = false;
@@ -355,35 +367,120 @@ static bool colour(uint16_t *out, const uint8_t *in, size_t pitch, unsigned w, u
 	return lut != NULL;
 }
 
-/* The picture mixed with the one shown before it, g_blend quarters of that: what an LCD's slow
- * pixels leave, and what makes a sprite drawn every other frame look half there. A picture of
- * another size, or the first, is shown as it is. */
+/* Half of each of two pixels, rounded up (blargg's packed mix) */
+static uint16_t half(unsigned a, unsigned b)
+{
+	return (uint16_t)((a + b + ((a ^ b) & 0x0821)) >> 1);
+}
+
+/* Room for the history at this size. A picture of another size, or the first,
+ * starts it: every past picture is this one. */
+static bool history(const uint16_t *now, unsigned w, unsigned h, bool *fresh)
+{
+	const size_t n = (size_t)w * h;
+	size_t i;
+	int k;
+
+	*fresh = g_prev_w != w || g_prev_h != h;
+	if (!*fresh) return true;
+	g_prev_w = 0;
+	if (n > g_prev_cap) {
+		g_prev_cap = 0;
+		for (k = 0; k < 4; k++) {
+			free(g_prev[k]);
+			if (!(g_prev[k] = malloc(n * 2))) return false;
+		}
+		free(g_acc);
+		if (!(g_acc = malloc(n * 6))) return false;
+		g_prev_cap = n;
+	}
+	for (k = 0; k < 4; k++) memcpy(g_prev[k], now, n * 2);
+	for (i = 0; i < n; i++) {
+		g_acc[i]         = (uint16_t)((now[i] >> 11) << 8);
+		g_acc[n + i]     = (uint16_t)((now[i] >> 5 & 0x3F) << 8);
+		g_acc[2 * n + i] = (uint16_t)((now[i] & 0x1F) << 8);
+	}
+	g_prev_w = w;
+	g_prev_h = h;
+	return true;
+}
+
+/* LCD Ghosting's weights in 16.16: this picture's, then one to four pictures
+ * ago. Each is the cores' chain of mixes at 0.333, 0.333^2, ^3 and ^4,
+ * multiplied out; they add up to 65536. */
+static const uint32_t GHOST_W[5] = { 36970, 18457, 6913, 2390, 806 };
+
+/* The picture blended with those before it, as mGBA's and Gambatte's libretro
+ * ports blend (Interframe Blending), in RGB565's own depth:
+ * - Simple: half this picture, half the last. A sprite drawn every other
+ *   picture looks half there, steadily.
+ * - Smart (mGBA's): Simple, only where a pixel alternates from one picture to
+ *   the next. Motion isn't blurred.
+ * - LCD Ghosting: the last four pictures fading, a slow LCD's response.
+ * - LCD Ghosting (Fast): half this picture, half the mix shown before. */
 static bool blend(uint16_t *out, unsigned w, unsigned h)
 {
 	const size_t n = (size_t)w * h;
-	const unsigned b = (unsigned)g_blend, a = 4 - b;
-	const bool same = g_prev_w == w && g_prev_h == h;
+	const uint16_t *p1, *p2, *p3, *p4;
+	uint16_t *oldest;
+	bool fresh;
 	size_t i;
 
-	if (n * 2 > g_prev_cap) {
-		void *p = realloc(g_prev, n * 2);
+	if (!history(out, w, h, &fresh)) return false;
+	if (fresh) return false;
+	p1 = g_prev[g_newest];
+	p2 = g_prev[(g_newest + 1) & 3];
+	p3 = g_prev[(g_newest + 2) & 3];
+	p4 = oldest = g_prev[(g_newest + 3) & 3];
 
-		if (!p) return false;
-		g_prev = p;
-		g_prev_cap = n * 2;
-	}
-	if (same)
+	switch (g_blend) {
+	case BLEND_SIMPLE:
 		for (i = 0; i < n; i++) {
-			const unsigned c = out[i], d = g_prev[i];
-			const unsigned rb = ((c & 0xF81F) * a + (d & 0xF81F) * b) >> 2;
-			const unsigned g = ((c & 0x07E0) * a + (d & 0x07E0) * b) >> 2;
+			const uint16_t c = out[i];
 
-			out[i] = (uint16_t)((rb & 0xF81F) | (g & 0x07E0));
+			out[i] = half(c, p1[i]);
+			oldest[i] = c;
 		}
-	memcpy(g_prev, out, n * 2);
-	g_prev_w = w;
-	g_prev_h = h;
-	return same;
+		break;
+	case BLEND_SMART:
+		for (i = 0; i < n; i++) {
+			const uint16_t c = out[i];
+			const bool flickers = (c == p2[i] || p1[i] == p3[i]) &&
+			                      c != p1[i] && c != p3[i] && p1[i] != p2[i];
+
+			if (flickers) out[i] = half(c, p1[i]);
+			oldest[i] = c;
+		}
+		break;
+	case BLEND_GHOST:
+		for (i = 0; i < n; i++) {
+			const uint32_t c = out[i], a = p1[i], b = p2[i], d = p3[i], e = p4[i];
+#define GHOST(sh, m) ((((c >> (sh) & (m)) * GHOST_W[0] + (a >> (sh) & (m)) * GHOST_W[1] + \
+                        (b >> (sh) & (m)) * GHOST_W[2] + (d >> (sh) & (m)) * GHOST_W[3] + \
+                        (e >> (sh) & (m)) * GHOST_W[4] + 32768) >> 16) << (sh))
+			out[i] = (uint16_t)(GHOST(11, 0x1F) | GHOST(5, 0x3F) | GHOST(0, 0x1F));
+#undef GHOST
+			oldest[i] = (uint16_t)c;
+		}
+		break;
+	default:   /* BLEND_GHOST_FAST */
+		for (i = 0; i < n; i++) {
+			const uint32_t c = out[i];
+			const uint32_t cr = ((c >> 11) << 8) + g_acc[i];
+			const uint32_t cg = ((c >> 5 & 0x3F) << 8) + g_acc[n + i];
+			const uint32_t cb = ((c & 0x1F) << 8) + g_acc[2 * n + i];
+
+			g_acc[i] = (uint16_t)((cr + 1) >> 1);
+			g_acc[n + i] = (uint16_t)((cg + 1) >> 1);
+			g_acc[2 * n + i] = (uint16_t)((cb + 1) >> 1);
+			out[i] = (uint16_t)((((cr >> 1) + 128) >> 8) << 11 | (((cg >> 1) + 128) >> 8) << 5 |
+			                    (((cb >> 1) + 128) >> 8));
+			oldest[i] = (uint16_t)c;
+		}
+		break;
+	}
+	g_newest = (g_newest + 3) & 3;
+	return true;
 }
 
 static bool grow(void **buf, size_t *cap, size_t need)
