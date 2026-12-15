@@ -902,8 +902,10 @@ in the zip's folder. Nestopia loads the disk BIOS only for a path ending in
 `.fds`.
 
 `MAX_RESIDENT` and the option tables (`src/options.c`) share one count,
-`DIATOM_MAX_CORES` (`src/diatom.h`). It is 16. Past it, a core takes the
-slower path that restarts the screen for each game.
+`DIATOM_MAX_CORES` (`src/diatom.h`). It is 30, upstream's bound for the
+registry. Upstream's option tables stay at 8, so a ninth core's options would
+be ignored there. Past the bound, a core takes the slower path that restarts
+the screen for each game.
 
 - **Ours:** none.
 - **Hooks:**
