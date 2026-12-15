@@ -16,9 +16,9 @@
 
 /* RikuGame: how many cores stay loaded, and so how many option tables there
  * are: one count, so the two can't differ (a core without a table has its
- * options ignored). The RG ARC-S ships 12 cores, and a replay loads a copy
- * of its own. */
-#define DIATOM_MAX_CORES 16
+ * options ignored). 30 is upstream's bound, a core for each system
+ * systems.cfg may name. */
+#define DIATOM_MAX_CORES 30
 
 #include <stdbool.h>
 #include <stddef.h>
