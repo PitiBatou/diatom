@@ -86,8 +86,6 @@ a Brick, diatom peaks at **8.2 to 8.4 MB** with FCEUmm running.
 
 **Known issues**
 
-- At most 16 cores stay resident. The ARC-S ships 12. A core past the limit takes a slower path, which restarts the screen for each game. On that path MENU quits the game.
-- Each core replayed takes one of those 16 places until the next boot. So the fifth different core replayed in one boot is refused.
 - While a game is recorded, its clock runs on frames. Fast forward puts it ahead of the real time. The in-game menu puts it behind. It steps to the real time when the recording ends. Record is for benchmark runs.
 - Some cores want a file path: Genesis Plus GX, PicoDrive and Beetle SuperGrafx. A zipped game for one of them leaves its extracted ROM in `/tmp` until the next boot. `/tmp` is memory.
 - Rewind is off where a game's save state is over the 2 MB limit. That is the PlayStation, the Saturn and the ST-V.

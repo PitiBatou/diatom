@@ -259,9 +259,8 @@ branch differs from upstream.
   is answered from what was taken. So the file is what the core saw, even
   when a pad moves between two of its questions.
 - **The core told a frame is shown as the recording's was.** What a core
-  leaves out of an unshown frame is its own business. Yabanjin has an
-  option for its sprites, `yabanjin_frameskip_sprites`. So a frame that
-  fast forward ran unshown runs unshown in the replay, at whatever speed
+  leaves out of an unshown frame is its own business. So a frame that fast
+  forward ran unshown runs unshown in the replay, at whatever speed
   the replay runs.
 - **Each state taken is loaded straight back.** A core's state doesn't hold
   all a running core does, so both sides go on from the restored one. The
@@ -300,9 +299,8 @@ branch differs from upstream.
   to the same file is not. So the copy carries nothing over from the
   player's games, and takes the replay's folder whenever it asks.
 
-  The copy takes one of the 16 resident places for each core replayed. With
-  the 12 cores the ARC-S ships, the fifth core replayed in one boot is
-  refused (`core_missing`, `src/core.c`).
+  The copy takes one of the 30 resident places for each core replayed. The
+  12 cores the ARC-S ships and a copy of each fit.
 - **A replay crosses versions of a core; play doesn't.** A state's header
   has the core's version. Yabanjin's has its commit too ("0.5.2 (Yabause
   0.9.15) 4d7624f1"). So by `diatom_state_load`'s rule, a recording made on
@@ -419,8 +417,9 @@ branch differs from upstream.
 
 ## Cores
 
-- **Up to 16 resident cores,** each with its own option table. The ARC-S
-  ships 12, more than upstream's 8.
+- **Up to 30 resident cores,** each with its own option table. The option
+  tables share the registry's bound (`DIATOM_MAX_CORES`); upstream's stay at
+  8. The ARC-S ships 12.
 
 ## Port hooks
 

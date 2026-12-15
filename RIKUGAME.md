@@ -3,7 +3,7 @@
 This is the `arc-s` branch of diatom. It is part of RikuGame
 ("ree-koo-gah-meh", リクガメ, Japanese for "tortoise"), a port of TortOS, diatom
 and plastron to the Anbernic RG ARC-S. The branch is based on upstream's
-`main` at 85f43e2.
+`main`.
 
 This file maps where the branch differs from upstream. It is for merging.
 [DECISIONS.md](DECISIONS.md) holds the reasons and measurements behind each
@@ -14,9 +14,8 @@ choice.
 - **The device:** `port/arcs.c`, built with `make PORT=arcs`. Beside it are
   `arcs_pads.h`, `arcs_pads_rules.h`, `arcs_shared.h`, `arcs_perf.h` and
   `arcs_disc.h`. It draws with GLES on KMS, as the Pixel 2's port does.
-- **Our own features:** `src/rewind.c`, `src/rikugame_ntsc.c`,
-  `src/rikugame_lcd.c`, `src/rikugame_ports.c`, `src/rikugame_hotkeys.c`, `src/rikugame_disc.c` and
-  `src/rikugame_replay.c`. These files are wholly ours. Upstream's code
+- **Our own features:** `src/rewind.c` and the `src/rikugame_*.c` files.
+  These files are wholly ours. Upstream's code
   reaches each through a few calls.
 - **Upstream's files:** every change carries a `RikuGame` marker. Each new
   port hook has a weak default that leaves upstream's ports as they are.
@@ -926,7 +925,8 @@ A DAC refuses its first stream and takes the next. So `usb` is tried once
 more after 300 ms before falling back to the speaker.
 
 - **Ours:** `port/arcs.c`.
-- **Hooks:** none.
+- **Hooks:** `src/levels.c`: `diatom_port_level_moved`'s weak default, and
+  the loop that reads a level the port moved afresh.
 - **Checks:** none.
 
 ## Shared with the launcher
@@ -1047,10 +1047,10 @@ line, and a section at its end, "RikuGame: plans and known issues". The text
 between is upstream's.
 
 `THIRD-PARTY.md` gains sections for what the branch adds: stb_image,
-blargg's NTSC filters and SDL2_ttf.
+blargg's NTSC filters, Super-Bit-Shader's palettes and SDL2_ttf.
 
 - **Ours:** `RIKUGAME.md`, `DECISIONS.md`.
-- **Hooks:** the banner and the last section of `README.md`; three sections
+- **Hooks:** the banner and the last section of `README.md`; four sections
   of `THIRD-PARTY.md`.
 - **Checks:** none.
 
