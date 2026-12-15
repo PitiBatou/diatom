@@ -688,22 +688,26 @@ Beetle SuperGrafx's, PCSX ReARMed's and Yabanjin's
   - one call in `src/options.c`.
 - **Checks:** none.
 
-## The NTSC look for the 32X, PC Engine, PlayStation and Saturn
+## The NTSC look
 
-PicoDrive, Beetle SuperGrafx, PCSX ReARMed and Yabanjin have no NTSC filter
-of their own. `src/rikugame_ntsc.c` applies blargg's (`vendor/blargg`, LGPL
-2.1) to each frame the core hands over. It draws straight into the frame
-diatom keeps.
+This is the Video Signal of every console shelf but the NES's. The launcher
+holds the cores' own filters off, those of Genesis Plus GX and Snes9x, so
+only this one draws. The NES keeps Nestopia's: it makes the picture from the
+NES's palette entries, which only the core has. `src/rikugame_ntsc.c` applies blargg's (`vendor/blargg`,
+LGPL 2.1) to each frame the core hands over. It draws straight into the
+frame diatom keeps.
 
-Each core takes the filter that fits it:
+Each core takes the filter that fits it, by the name it gives at load:
 
-- **PicoDrive** takes the Mega Drive's, as Genesis Plus GX does: `md_ntsc`
-  at 320 wide, `sms_ntsc` at 256.
-- **Beetle SuperGrafx** takes `snes_ntsc`. It is exact in the 256-wide mode,
-  which has the same 5.37 MHz pixel clock. It is an approximation in 352 and
-  512, as Mesen2's is.
-- **The PlayStation and Saturn** span both clocks, so each width takes the
-  nearer filter:
+- **Genesis Plus GX and PicoDrive** take the Mega Drive's, as Genesis Plus
+  GX chooses them: `md_ntsc` at 320 wide, `sms_ntsc` at 256. A Master
+  System with its side borders hidden, at 248 or 240, takes `sms_ntsc` too.
+- **Beetle SuperGrafx and Snes9x** take `snes_ntsc`. It is exact at 256
+  wide, which has the same 5.37 MHz pixel clock on the PC Engine and the
+  SNES. It is an approximation in 352 and 512, as Mesen2's is.
+  512 is the SNES's hi-res.
+- **The PlayStation and Saturn** (PCSX ReARMed, Yabanjin) span both
+  clocks, so each width takes the nearer filter:
   - `snes_ntsc` at 256;
   - `md_ntsc` from 289 to 400 (320, 352, 368). It is exact at 320;
   - their hi-res modes (512 to 704) stay unfiltered.
@@ -721,8 +725,19 @@ The tables differ in their colours:
 - `snes_ntsc` keeps his 4 bits of red and blue and 5 of green.
 - `sms_ntsc` draws with his blitter.
 
-The launcher sends `rikugame_ntsc=composite|svideo|rgb|monochrome`. The
+**RF** is Composite as it leaves a modulator and a TV's tuner: less sharp,
+with more of the colour carrier left in the picture. `RF_FROM_COMPOSITE`
+(`src/rikugame_ntsc.c`) moves five of Composite's settings: sharpness and
+resolution down, artifacts, fringing and bleed up. It does so on every
+filter, so RF differs from Composite on the Sega clock as on the Nintendo
+one. On the Nintendo clock (`snes_ntsc`) the two fields are not merged
+either, as in Snes9x's RF. Each frame then shows its own burst phase, and the
+colour fringes crawl. blargg's Mega Drive filters keep one phase, so its
+fringes stay still.
+
+The launcher sends `rikugame_ntsc=composite|svideo|rgb|monochrome|rf`. The
 tables are made at load and when the signal changes, never on a game frame.
+`rg_ntsc_setups` gives a signal's setups, for diatom and for the check.
 
 - **Ours:**
   - `src/rikugame_ntsc.[ch]`;
@@ -743,36 +758,56 @@ tables are made at load and when the signal changes, never on a game frame.
     blitters and with the kernels. It compares each pixel, under
     AddressSanitizer. The frames are noise, every colour at every place in a
     chunk, two-colour patterns, shaded ramps and a made-up game screen.
+  - Each core's name is checked to take its family's filters.
   - It also runs his `md_ntsc` blitter on the 15-bit table. That table's
     entries for black, white and the six colours between are checked against
     his own table's.
   - `make PORT=arcs build/arcs/ntsc-bench` builds the benchmark that times
     both on the device.
 
-## The handhelds' palettes and colour correction
+## The handhelds' palettes, colour correction and blending
 
-`src/rikugame_lcd.c` applies Super-Bit-Shader's palettes and colour
-correction to each frame a core hands over, before diatom keeps it. Any Look
-draws over the result.
+`src/rikugame_lcd.c` works on each frame a core hands over, before diatom
+keeps it. Any Look draws over the result.
 
-- **Palettes** recolour the grey games: Frost, Jade and Sunset, and Avocado
-  on the Game Boy. Each pixel takes a colour by its luma, with SBS's
-  thresholds. Gambatte's four shades (its colorization off) and Beetle
-  NeoPop's eight each get a colour of their own. Only a frame that is all
-  grey takes the palette. A colour frame passes unchanged.
+- **Palettes** recolour the grey games. The Game Boy's four shades come from
+  Gambatte with its colorization off. They take one of Super-Bit-Shader's palettes (Frost, Jade, Sunset,
+  Avocado) or one of Gambatte's (DMG, Pocket, Light, Swampy Ogre, DMG-GOLD,
+  BGB). Beetle NeoPop's eight shades take Frost, Jade or Sunset.
+  Super-Bit-Shader's are the colours its presets show, of its "Color
+  Corrected" pictures. Each pixel
+  takes a colour by its luma. Only a frame that is all grey takes the
+  palette. A colour frame passes unchanged.
 - **Colour correction** gives a colour screen the dimmer colours of its LCD.
-  The Neo Geo Pocket Color takes Pokefan531's `gbc-color`, then his
-  `vba-color`. The Game Gear takes his `gba-color`, darkened. The settings
-  are SBS's.
+  The Game Boy Color takes Pokefan531's `gbc-color`. The Advance and the
+  Game Gear take his `gba-color`. The Neo Geo Pocket Color takes `gbc-color`,
+  then his `vba-color`. The settings are Super-Bit-Shader's. The Advance,
+  which it has no preset for, takes the Game Gear's.
+- **Blending** mixes each picture with those before it, as mGBA's libretro port
+  does:
+  - Simple is half this picture and half the last. A sprite drawn every other
+    frame looks half there, steadily.
+  - Smart is Simple only where a pixel alternates between pictures, so motion
+    isn't blurred.
+  - LCD Ghosting fades the last four pictures, as a slow LCD does.
+  - LCD Ghosting (Fast) is half this picture and half the mix shown before.
 
-Each is a table of the 65,536 RGB565 colours, made when the option or the
-core changes. A frame is looked up pixel by pixel. The handhelds have 15-bit
-colour at most, so nothing is lost on the way in. SBS's frame blending and
-its Game Gear dither smoothing are not carried over. Gambatte has blending
-of its own.
+  Gambatte's accurate ghosting (77f2567) swaps the weights of the last picture
+  and the third. The order here is mGBA's. Blending comes after the palette and
+  the colour correction.
 
-The launcher sends `rikugame_palette=off|frost|jade|sunset|avocado` and
-`rikugame_color_correction=off|on`.
+Palettes and colour correction are tables of the 65,536 RGB565 colours, made
+when an option or the core changes. A frame is looked up pixel by pixel. The
+handhelds have 15-bit colour at most, so nothing is lost on the way in.
+An XRGB8888 frame goes through RGB565 and back, to the same colours.
+Super-Bit-Shader's Game Gear dither smoothing is not carried over.
+
+The launcher sends:
+
+- `rikugame_palette=off|frost|jade|sunset|avocado|dmg|pocket|light|ogre|gold|bgb`;
+- `rikugame_color_correction=off|on|gbc|gba|ngpc|gg`. `on` is the core's own
+  screen, where it has one: Beetle NeoPop's and Genesis Plus GX's;
+- `rikugame_blend=off|simple|smart|ghost|ghost_fast`.
 
 - **Ours:** `src/rikugame_lcd.[ch]`, `test/lcd_test.c`.
 - **Hooks:**
@@ -781,11 +816,81 @@ The launcher sends `rikugame_palette=off|frost|jade|sunset|avocado` and
   - `rg_lcd_stop` at the game's end and after each `RUN` (`src/main.c`);
   - `diatom_options_set` (`src/options.c`);
   - `check-lcd` (`Makefile`).
-- **Checks:** `make check-lcd` runs made-up frames through each table:
-  Gambatte's and Beetle NeoPop's shades, colour frames left alone, rows
-  longer than the picture, and six colours through each colour correction.
-  The expected colours come from a model of SBS's GLSL. The tables match the
-  model in all 65,536 entries.
+- **Checks:** `make check-lcd` runs made-up frames through each table: the
+  shades of Gambatte and Beetle NeoPop, colour frames left alone,
+  rows longer than the picture, six colours through each colour correction,
+  blending over several pictures, and an XRGB8888 frame. The expected colours come from a model
+  of Super-Bit-Shader's GLSL and of Gambatte's rounding to 5 bits.
+
+## The cores opened at start
+
+diatom opens only the cores of TortOS's shelves, not every file in the cores
+folder: `PREMAP cores=nestopia,snes9x,...` names them, by short name. `src/rikugame_cores.c` keeps the list.
+
+- A `PREMAP` with no `cores=` opens the whole folder, as upstream does.
+- With `DIATOM_CORES_NAMED` in the environment, none is opened when no
+  `PREMAP` comes. TortOS's ARC-S `launch.sh` sets it.
+- A core not opened at start is opened by the `RUN` that asks for it.
+
+- **Ours:** `src/rikugame_cores.[ch]`, `test/cores.py`.
+- **Hooks:**
+  - `rg_cores_wanted` in `diatom_core_premap` (`src/core.c`);
+  - `rg_cores_name` at `PREMAP` (`src/main.c`) and `cores=` (`src/proto.c`);
+  - `SRC` and `check-cores` (`Makefile`).
+- **Checks:** `make check-cores`.
+
+## Save states kept by core
+
+A state loads only on the core and version that wrote it. `src/rikugame_states.c`
+keeps each core's states apart, so a shelf can change core without losing any.
+At a game's start, once its core is loaded:
+
+- A state the core would refuse moves, with its picture, to
+  `cores/<core name and version>/` in the same folder. The folder's name has
+  FAT's forbidden characters as `_`.
+- This core's states kept there move back, where their slot is empty.
+
+The files in their usual place are then always the playing core's. The
+launcher's paths do not change. A state's header says whose it is, by
+`diatom_state_load`'s own rule. A state moved aside replaces only an older one
+of the same core, game and slot. Nothing else is deleted.
+
+The sort covers the auto state and slots 1 to 9 of one game. It needs an auto
+state's path, `<game>.auto.state`, in `RUN`'s `exit_state=` or `resume=`. A
+replay skips it. `STATES` tells the launcher that files moved.
+
+Battery saves (`.srm`) are not sorted: every core shares them. So is a Game Boy
+cartridge's clock (The cartridge's clock).
+
+- **Ours:** `src/rikugame_states.[ch]`, `test/states_test.c`.
+- **Hooks:**
+  - `rg_states_sort` before the state is loaded (`src/main.c`);
+  - `rg_state_owner` (`src/save.c`);
+  - `SRC` and `check-states` (`Makefile`).
+- **Checks:** `make check-states` switches pretend cores and versions through
+  the real save and load, with a power cut between a picture and its state.
+
+## The cartridge's clock
+
+A cartridge's clock (`RETRO_MEMORY_RTC`) is kept beside the battery save.
+
+- Gambatte's is `<game>.rtc`, the 8 bytes of the clock's start. A longer
+  file gives its first 8.
+- Any other core's is `<game>.<core>.rtc`, as the layouts differ.
+- It is written with each battery save and at the game's end. A blank clock
+  makes no file.
+- A replay reads and writes none.
+
+- **Ours:** `src/rikugame_clock.[ch]`, `test/clock_test.c`.
+- **Hooks:**
+  - `rg_clock_start` in `diatom_save_init`, `rg_clock_stage` in
+    `diatom_save_tick`, `rg_clock_write` in the writer, `rg_clock_flush` in
+    `diatom_save_flush` and `rg_clock_stop` in `diatom_save_shutdown`
+    (`src/save.c`);
+  - `SRC`, `check-clock`, `check-replay` and `check-states` (`Makefile`).
+- **Checks:** `make check-clock` runs pretend cores through the real save code:
+  Gambatte's file and a longer one, other cores apart, a game with no battery
+  save and a replay.
 
 ## Zips and resident cores
 

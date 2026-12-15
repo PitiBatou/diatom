@@ -90,7 +90,13 @@ branch differs from upstream.
   Metroid's Select changes the weapon. 250 ms, or any other button, makes
   it the game's. So a held Select and Select+Start still work.
 
-## NTSC look (32X, PC Engine, PlayStation, Saturn)
+## NTSC look
+
+- **One filter for every console but the NES.** Genesis Plus GX's own
+  filter and Snes9x's are held off by the launcher, so the look is the
+  same on every core. Genesis Plus GX gets md_ntsc and sms_ntsc as it chose
+  them itself; Snes9x gets snes_ntsc as its own filter did. Nestopia keeps
+  its own, which needs the NES's palette entries.
 
 - **Tables are built while the game is paused.** snes_ntsc's take about
   50 ms. Built on a game frame, they stall the paced loop until its
@@ -379,6 +385,28 @@ branch differs from upstream.
   the tick compares the RAM against each frame. The writer thread works
   from its own copy. So the thread only says its write failed. The tick and
   the flush then write again, whatever the comparison says.
+
+## The cartridge's clock
+
+- **Gambatte's file is the game's name, 8 bytes:** the time the clock
+  started. A longer file gives its first 8, and stays until the clock
+  changes.
+- **No write in between.** The core runs the clock on the device's time, from
+  what the file says. An older file still gives the right time until the game
+  sets its clock, and games save after that.
+
+## Super-Bit-Shader's palettes
+
+- **The colours are those of its "Color Corrected" pictures, not its
+  shaders'.** Its presets run two passes. The first sets the palette. The
+  second, `mix_frames`, averages with RetroArch's previous frame, which is the
+  core's grey picture. The shaders' own colours are strong to make up for it:
+  alone, they are up to 86 levels from the README's pictures. The corrected
+  ones are within 4 on the ARC-S's 16-bit colours, with Gambatte, in Fydo's
+  Magic Tiles. Greys of 255, 173, 89 and 0 in the mix give
+  its 16 Game Boy colours to within 1.
+- **The other half of the mix, the frame before, is Interframe Blending.** It
+  is a row of its own.
 
 ## Rewind
 

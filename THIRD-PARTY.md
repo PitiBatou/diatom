@@ -83,11 +83,28 @@ is compiled in.
 
 - **Super-Bit-Shader** by Digiflower5 (AshleyPikachu), on base code by
   hunterk, https://github.com/AshleyPikachu/Super-Bit-Shader, commit
-  29bdee3: the Game Boy's and the Neo Geo Pocket's palettes, and its settings
+  29bdee3: the Game Boy's and the Neo Geo Pocket's palettes, as its "Color
+  Corrected" pictures have them, and its settings
   for the colour shaders. **Public domain**, as each shader file states.
 - **gbc-color, gba-color and vba-color** ("Color Mangler") by Pokefan531 and
-  hunterk, as Super-Bit-Shader ships them: the colour correction of the Neo
-  Geo Pocket Color and the Game Gear. **Public domain**, as each file states.
+  hunterk, as Super-Bit-Shader ships them: the colour correction of the Game
+  Boy Color, the Advance, the Neo Geo Pocket Color and the Game Gear.
+  **Public domain**, as each file states.
+- **Interframe blending** in `src/rikugame_lcd.c` follows the methods of mGBA's
+  and Gambatte's libretro ports (https://github.com/libretro/mgba at e31759b,
+  **MPL-2.0**, `src/platform/libretro/libretro.c`;
+  https://github.com/libretro/gambatte-libretro at 77f2567, **GPL-2.0**). LCD
+  Ghosting's response is Harlequin's Game Boy Classic Shader's. The
+  packed mix of two pixels is blargg's
+  (http://blargg.8bitalley.com/info/rgb_mixing.html).
+- **Gambatte's Game Boy palettes**, as colour values: GB - DMG, GB - Pocket
+  and GB - Light, from gambatte-libretro 77f2567
+  (https://github.com/libretro/gambatte-libretro,
+  `libgambatte/libretro/gbcpalettes.h`, **GPL-2.0**); TWB64 168 - Swampy Ogre
+  Green and TWB64 201 - DMG-GOLD by TheWolfBunny64
+  (https://www.deviantart.com/thewolfbunny64/gallery/69987002/game-boy-palettes);
+  PixelShift 03 - BGB 0.3 Emulator by PixelShift
+  (https://github.com/libretro/gambatte-libretro/issues/219).
 
 ## Libraries it links
 
