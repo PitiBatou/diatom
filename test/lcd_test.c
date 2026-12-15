@@ -62,11 +62,11 @@ int main(void)
 {
 	/* Gambatte's shades, colorization off: 248, 160, 80, 0 */
 	const uint16_t gb[4] = { grey(248), grey(160), grey(80), grey(0) };
-	const uint16_t gb_frost[4] = { 0xedd3, 0x06ba, 0x84bb, 0x2147 };
+	const uint16_t gb_frost[4] = { 0xf6f9, 0x5617, 0x6bb3, 0x10a3 };
 	/* Beetle NeoPop's eight: 15 - 2k in each nibble, times 17 */
 	const uint16_t ngp[8] = { grey(255), grey(221), grey(187), grey(153),
 	                          grey(119), grey(85), grey(51), grey(17) };
-	const uint16_t ngp_sunset[8] = { 0xe73c, 0xadb5, 0xcce7, 0xeb4d, 0x6b74, 0x524b, 0x3186, 0x0000 };
+	const uint16_t ngp_sunset[8] = { 0xef9d, 0xc658, 0xc54e, 0xc430, 0x6b71, 0x526a, 0x3186, 0x0000 };
 	/* 12-bit colours: red, green, blue, white, a brown, black */
 	const uint16_t col[6] = { 0xf800, 0x07e0, 0x001f, 0xffff, 0x8d48, 0x0000 };
 	const uint16_t ngpc_cc[6] = { 0xa209, 0x6429, 0x1af2, 0xef9d, 0x7b4a, 0x0000 };
@@ -104,6 +104,39 @@ int main(void)
 	f = frame_of(ngp, 8, 160, 152, 320);
 	run("ngp sunset", f, 160, 152, 320, ngp, ngp_sunset, 8);
 	free(f);
+	/* Every palette, as Super-Bit-Shader's "Color Corrected" pictures have it, on
+	 * Gambatte's greys */
+	{
+		static const struct { const char *name; uint16_t to[4]; } GB[] = {
+			{ "frost", { 0xf6f9, 0x5617, 0x6bb3, 0x10a3 } },
+			{ "jade", { 0xef7c, 0xc58d, 0x4b8f, 0x4124 } },
+			{ "sunset", { 0xef3b, 0xcd0e, 0xa28c, 0x0148 } },
+			{ "avocado", { 0xef79, 0x95ac, 0x2b0e, 0x08a2 } },
+		};
+		static const struct { const char *name; uint16_t to[8]; } NGP[] = {
+			{ "frost", { 0xef9d, 0xc658, 0x75b8, 0x9cb6, 0x738e, 0x4a8b, 0x3186, 0x0000 } },
+			{ "jade", { 0xef9d, 0xc658, 0xad6e, 0x6d15, 0x836d, 0x4a8b, 0x3186, 0x0000 } },
+			{ "sunset", { 0xef9d, 0xc658, 0xc54e, 0xc430, 0x6b71, 0x526a, 0x3186, 0x0000 } },
+		};
+		unsigned i;
+
+		for (i = 0; i < sizeof NGP / sizeof NGP[0]; i++) {
+			rg_lcd_option("rikugame_palette", NGP[i].name);
+			f = frame_of(ngp, 8, 160, 152, 320);
+			run(NGP[i].name, f, 160, 152, 320, ngp, NGP[i].to, 8);
+			free(f);
+		}
+		for (i = 0; i < sizeof GB / sizeof GB[0]; i++) {
+			rg_lcd_stop();
+			rg_lcd_core("Gambatte");
+			rg_lcd_option("rikugame_palette", GB[i].name);
+			f = frame_of(gb, 4, 160, 144, 320);
+			run(GB[i].name, f, 160, 144, 320, gb, GB[i].to, 4);
+			free(f);
+		}
+		rg_lcd_stop();
+		rg_lcd_core("Beetle NeoPop");
+	}
 	/* Avocado is the Game Boy's alone */
 	rg_lcd_option("rikugame_palette", "avocado");
 	f = frame_of(ngp, 8, 160, 152, 320);
@@ -126,6 +159,149 @@ int main(void)
 	f = frame_of(col, 6, 160, 144, 512);
 	run("gg correction", f, 160, 144, 512, col, gg_cc, 6);
 	CHECK(rg_lcd_lookup(0xffff, false) == 0xf7be, "lookup of white");
+
+	/* Gambatte's palettes, on its greys: GB - DMG and BGB, each channel to 5 bits as Gambatte has it */
+	{
+		const uint16_t dmg[4] = { 0x5c20, 0x3380, 0x0284, 0x0201 };
+		const uint16_t bgb[4] = { 0xe7f9, 0xaeb2, 0x546e, 0x1147 };
+		uint16_t *g4 = frame_of(gb, 4, 160, 144, 320);
+
+		rg_lcd_stop();
+		rg_lcd_core("Gambatte");
+		rg_lcd_option("rikugame_palette", "dmg");
+		run("gambatte dmg", g4, 160, 144, 320, gb, dmg, 4);
+		rg_lcd_option("rikugame_palette", "bgb");
+		run("gambatte bgb", g4, 160, 144, 320, gb, bgb, 4);
+		free(g4);
+		/* Gambatte's are the Game Boy's alone */
+		rg_lcd_stop();
+		rg_lcd_core("Beetle NeoPop");
+		rg_lcd_option("rikugame_palette", "dmg");
+		g4 = frame_of(ngp, 8, 160, 152, 320);
+		run("ngp dmg", g4, 160, 152, 320, ngp, NULL, 8);
+		free(g4);
+	}
+
+	/* Corrections by screen, whatever the core: the Game Boy Color's and the Advance's */
+	{
+		const uint16_t gbc_cc[6] = { 0xe30e, 0x8669, 0x03da, 0xf7be, 0xa50e, 0x0000 };
+		const uint16_t gba_cc[6] = { 0xe30e, 0x8669, 0x03da, 0xf7be, 0x842a, 0x0000 };
+		uint16_t *c6 = frame_of(col, 6, 160, 144, 320);
+
+		rg_lcd_stop();
+		rg_lcd_core("mGBA");
+		rg_lcd_option("rikugame_color_correction", "gba");
+		run("gba correction, mGBA", c6, 160, 144, 320, col, gba_cc, 6);
+		rg_lcd_core("Gambatte");
+		rg_lcd_option("rikugame_color_correction", "gbc");
+		run("gbc correction, Gambatte", c6, 160, 144, 320, col, gbc_cc, 6);
+		/* "on" is the core's own screen: neither of these has one */
+		rg_lcd_option("rikugame_color_correction", "on");
+		run("on without a screen", c6, 160, 144, 320, col, NULL, 6);
+		free(c6);
+	}
+
+	/* Blending. Simple: a sprite drawn every other picture is half there in
+	 * each, and the first picture and one of another size are as they are */
+	{
+		const uint16_t white = 0xffff, black = 0x0000, half = 0x8410;
+		uint16_t *w = frame_of(&white, 1, 160, 144, 320), *k = frame_of(&black, 1, 160, 144, 320);
+
+		rg_lcd_stop();
+		rg_lcd_core("mGBA");
+		rg_lcd_option("rikugame_blend", "simple");
+		run("simple, first", w, 160, 144, 320, &white, NULL, 1);
+		run("simple, off", k, 160, 144, 320, &black, &half, 1);
+		run("simple, on", w, 160, 144, 320, &white, &half, 1);
+		run("simple, off again", k, 160, 144, 320, &black, &half, 1);
+		run("simple, another size", k, 128, 144, 320, &black, NULL, 1);
+		rg_lcd_option("rikugame_blend", "off");
+		run("blend off", w, 160, 144, 320, &white, NULL, 1);
+		/* Smart: a flicker is mixed; a change that stays isn't */
+		rg_lcd_option("rikugame_blend", "smart");
+		run("smart, first", k, 160, 144, 320, &black, NULL, 1);
+		run("smart, a change", w, 160, 144, 320, &white, &white, 1);
+		run("smart, kept", w, 160, 144, 320, &white, &white, 1);
+		run("smart, a change back", k, 160, 144, 320, &black, &black, 1);
+		run("smart, flickering", w, 160, 144, 320, &white, &white, 1);
+		run("smart, flicker known", k, 160, 144, 320, &black, &half, 1);
+		run("smart, flicker on", w, 160, 144, 320, &white, &half, 1);
+		free(w);
+		free(k);
+	}
+
+	/* The two ghostings against the cores' own formulas in floating point
+	 * (mGBA's libretro.c), over random pictures: within one step a channel,
+	 * as rounding may fall either side of a half */
+	{
+		static const char *const modes[] = { "ghost", "ghost_fast" };
+		enum { W = 64, H = 32, FRAMES = 40, PX = W * H };
+		static uint16_t in[FRAMES][PX];
+		static float acc[PX][3];
+		const float resp[4] = { 0.333f, 0.333f * 0.333f, 0.333f * 0.333f * 0.333f, 0.333f * 0.333f * 0.333f * 0.333f };
+		const int sh[3] = { 11, 5, 0 }, mask[3] = { 31, 63, 31 };
+		int m, f, i, c, k;
+
+		srand(1);
+		for (f = 0; f < FRAMES; f++) for (i = 0; i < PX; i++) in[f][i] = (uint16_t)rand();
+		for (m = 0; m < 2; m++) {
+			void *out = NULL;
+			size_t cap = 0;
+			int off = 0, exact = 0, all = 0;
+
+			rg_lcd_stop();
+			rg_lcd_core("mGBA");
+			rg_lcd_option("rikugame_blend", modes[m]);
+			for (i = 0; i < PX; i++) for (c = 0; c < 3; c++) acc[i][c] = (float)(in[0][i] >> sh[c] & mask[c]);
+			for (f = 0; f < FRAMES; f++) {
+				size_t pitch = W * 2;
+				bool ch = rg_lcd_frame(&out, &cap, in[f], W, H, &pitch, true);
+				const uint16_t *got = ch ? out : in[f];
+
+				for (i = 0; i < PX; i++) for (c = 0; c < 3; c++) {
+					float v = (float)(in[f][i] >> sh[c] & mask[c]);
+					int d;
+
+					if (m == 0) for (k = 0; k < 4; k++) {
+						float q = (float)(in[f - 1 - k < 0 ? 0 : f - 1 - k][i] >> sh[c] & mask[c]);
+
+						v += (q - v) * resp[k];
+					} else if (f) v = acc[i][c] = (v + acc[i][c]) / 2;
+					d = (got[i] >> sh[c] & mask[c]) - (int)(v + 0.5f);
+					all++;
+					exact += d == 0;
+					off += d < -1 || d > 1;
+				}
+			}
+			CHECK(!off && exact > all - all / 100, "%s: %d of %d channels off, %d exact", modes[m], off, all, exact);
+			free(out);
+		}
+	}
+
+	/* A Game Boy frame in XRGB8888: the same colours as in RGB565, in their
+	 * own format, from rows longer than the picture */
+	{
+		const uint32_t in[4] = { 0xFFFFFFFF, 0xA5A5A5, 0x525252, 0x000000 };
+		const uint32_t bgb[4] = { 0xE7FFCE, 0xADD794, 0x528E73, 0x102839 };
+		uint32_t *f = malloc(200 * 144 * 4);
+		void *out = NULL;
+		size_t cap = 0, pitch = 200 * 4;
+		const uint32_t *o;
+		unsigned k, bad = 0;
+
+		for (k = 0; k < 200 * 144; k++) f[k] = k % 200 < 160 ? in[k % 4] : 0xFF00FF;
+		rg_lcd_stop();
+		rg_lcd_core("Gambatte");
+		CHECK(!rg_lcd_frame(&out, &cap, f, 160, 144, &pitch, false) && pitch == 800, "32-bit: no look, left alone");
+		rg_lcd_option("rikugame_palette", "bgb");
+		CHECK(rg_lcd_frame(&out, &cap, f, 160, 144, &pitch, false) && pitch == 640, "32-bit: the palette drawn");
+		o = out;
+		for (k = 0; o && k < 160 * 144; k++) bad += o[k] != bgb[k % 160 % 4];
+		CHECK(o && !bad, "32-bit BGB: %u pixels differ, the first four %06x %06x %06x %06x", bad,
+		      o ? o[0] : 0, o ? o[1] : 0, o ? o[2] : 0, o ? o[3] : 0);
+		free(out);
+		free(f);
+	}
 
 	/* The end of a game turns everything off, for the next one */
 	rg_lcd_stop();
