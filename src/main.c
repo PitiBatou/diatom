@@ -23,6 +23,7 @@
 #include "cheevos.h"
 #include "diatom.h"
 #include "levels.h"
+#include "rikugame_clock.h"   /* RikuGame */
 #include "rikugame_ports.h"   /* RikuGame: multitaps */
 #include "rikugame_ntsc.h"    /* RikuGame: the NTSC look */
 #include "rikugame_lcd.h"     /* RikuGame: the handhelds' palettes and colours */

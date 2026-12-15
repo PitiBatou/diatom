@@ -30,6 +30,7 @@
 
 #include "cheevos.h"
 #include "diatom.h"
+#include "rikugame_clock.h"    /* RikuGame */
 #include "rikugame_replay.h"   /* RikuGame */
 #include "rikugame_states.h"   /* RikuGame */
 
@@ -128,6 +129,7 @@ static void *writer(void *arg)
 		/* RikuGame: a failure is kept for the next tick or the flush */
 		if (!write_atomic(g_sram_path, g_staging, g_sram_size))
 			atomic_store(&g_unwritten, true);
+		rg_clock_write();   /* RikuGame */
 
 		pthread_mutex_lock(&g_mx);
 	}
@@ -152,6 +154,7 @@ bool diatom_save_init(diatom_core *c, const char *save_dir, const char *rom_path
 	char  name[512];
 	FILE *f;
 
+	rg_clock_start(c, save_dir, rom_path);   /* RikuGame: the cartridge's clock */
 	if (!c->get_memory_data || !c->get_memory_size || !rom_path) return true;
 	if (rg_replay_on()) return true;   /* RikuGame: a replay reads no battery save and writes none */
 
@@ -224,6 +227,7 @@ void diatom_save_tick(void)
 	pthread_mutex_lock(&g_mx);
 	memcpy(g_staging, g_sram, g_sram_size);
 	memcpy(g_shadow,  g_sram, g_sram_size);
+	rg_clock_stage();   /* RikuGame */
 	g_pending = true;
 	atomic_store(&g_unwritten, false);   /* RikuGame */
 	pthread_cond_signal(&g_cv);
@@ -233,6 +237,7 @@ void diatom_save_tick(void)
 
 void diatom_save_flush(void)
 {
+	rg_clock_flush();   /* RikuGame */
 	if (!g_sram_size) return;
 	/* RikuGame: or a write that failed */
 	if (!atomic_load(&g_unwritten) && !memcmp(g_sram, g_shadow, g_sram_size)) return;
@@ -258,6 +263,7 @@ void diatom_save_shutdown(void)
 		g_running = false;
 	}
 	diatom_save_flush();
+	rg_clock_stop();   /* RikuGame */
 	free(g_shadow); free(g_staging);
 	g_shadow = g_staging = NULL;
 	g_sram_size = 0;

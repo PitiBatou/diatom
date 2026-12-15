@@ -28,7 +28,7 @@ LDFLAGS += -lz
 # a leftover x86 main.o in a device link fails late and confusingly.
 BUILD := build/$(PORT)
 # RikuGame
-SRC   := src/main.c src/cheevos.c src/core.c src/env.c src/scale.c src/audio.c src/save.c src/proto.c src/options.c src/zip.c src/levels.c src/rewind.c src/rikugame_ports.c src/rikugame_ntsc.c src/rikugame_lcd.c src/rikugame_hotkeys.c src/rikugame_disc.c src/rikugame_replay.c src/rikugame_states.c src/rikugame_cores.c port/$(PORT).c
+SRC   := src/main.c src/cheevos.c src/core.c src/env.c src/scale.c src/audio.c src/save.c src/proto.c src/options.c src/zip.c src/levels.c src/rewind.c src/rikugame_ports.c src/rikugame_ntsc.c src/rikugame_lcd.c src/rikugame_hotkeys.c src/rikugame_disc.c src/rikugame_replay.c src/rikugame_states.c src/rikugame_cores.c src/rikugame_clock.c port/$(PORT).c
 OBJ   := $(SRC:%.c=$(BUILD)/%.o)
 BIN   := $(BUILD)/diatom
 CONFORM := $(BUILD)/diatom-conform
@@ -158,8 +158,8 @@ $(BUILD)/%.o: %.c
 # backend exists. Cheap to check, so check it.
 # Mechanical checks, each guarding a rule that decays the moment nothing fails
 # when it is broken: check-seam has held since day one for exactly that reason.
-# RikuGame: check-replay, check-saves, check-states, check-cores
-check: check-seam check-cheevos check-proto check-port check-stateplane check-rewind check-hotkeys check-perf check-disc check-discs check-options check-protosend check-padrules check-shared check-ntsc check-lcd check-replay check-saves check-states check-cores
+# RikuGame: check-replay, check-saves, check-states, check-cores, check-clock
+check: check-seam check-cheevos check-proto check-port check-stateplane check-rewind check-hotkeys check-perf check-disc check-discs check-options check-protosend check-padrules check-shared check-ntsc check-lcd check-replay check-saves check-states check-cores check-clock
 
 # RikuGame: every check, none skipped. `check` stays instant and offline,
 # running the integration tests against a desktop build only if one is
@@ -300,7 +300,7 @@ check-replay:
 	@mkdir -p $(BUILD)
 	@$(CC) -std=gnu11 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -Isrc -Iinclude \
 	    -Ivendor/rcheevos/include -o $(BUILD)/replay-test test/replay_test.c src/rikugame_replay.c \
-	    src/options.c src/rikugame_ports.c src/rikugame_disc.c src/save.c -lpthread -ldl
+	    src/options.c src/rikugame_ports.c src/rikugame_disc.c src/save.c src/rikugame_clock.c -lpthread -ldl
 	@$(BUILD)/replay-test $(BUILD) >$(BUILD)/replay-test.log 2>&1 || { cat $(BUILD)/replay-test.log; exit 1; }
 	@tail -1 $(BUILD)/replay-test.log
 
@@ -329,9 +329,20 @@ check-states:
 	@mkdir -p $(BUILD)
 	@rm -rf $(BUILD)/states-test.d && mkdir $(BUILD)/states-test.d
 	@$(CC) -std=gnu11 -Wall -Wextra -Werror -O2 -g -fsanitize=address,undefined -Isrc -Iinclude -Ivendor/rcheevos/include \
-	      -o $(BUILD)/states-test test/states_test.c src/rikugame_states.c src/save.c -lpthread
+	      -o $(BUILD)/states-test test/states_test.c src/rikugame_states.c src/save.c src/rikugame_clock.c -lpthread
 	@./$(BUILD)/states-test $(BUILD)/states-test.d >$(BUILD)/states-test.log 2>&1 || { cat $(BUILD)/states-test.log; exit 1; }
 	@tail -1 $(BUILD)/states-test.log
+
+# RikuGame: the cartridge's clock beside its battery save
+# (src/rikugame_clock.c, test/clock_test.c)
+.PHONY: check-clock
+check-clock:
+	@mkdir -p $(BUILD)
+	@rm -rf $(BUILD)/clock-test.d && mkdir $(BUILD)/clock-test.d
+	@$(CC) -std=gnu11 -Wall -Wextra -Werror -O2 -g -fsanitize=address,undefined -Isrc -Iinclude -Ivendor/rcheevos/include \
+	      -o $(BUILD)/clock-test test/clock_test.c src/rikugame_clock.c src/save.c -lpthread
+	@./$(BUILD)/clock-test $(BUILD)/clock-test.d >$(BUILD)/clock-test.log 2>&1 || { cat $(BUILD)/clock-test.log; exit 1; }
+	@tail -1 $(BUILD)/clock-test.log
 
 .PHONY: check-disc
 check-disc:
