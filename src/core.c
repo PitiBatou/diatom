@@ -18,6 +18,7 @@
 #include "cheevos.h"
 #include "diatom.h"
 #include "rikugame_disc.h"   /* RikuGame: the disc a game starts on */
+#include "rikugame_cores.h"  /* RikuGame: the cores the launcher names */
 
 static bool bind_sym(void *h, void *slot, const char *name)
 {
@@ -182,6 +183,7 @@ int diatom_core_premap(const char *dir)
 
 		if (len < 12 || strcmp(e->d_name + len - 12, "_libretro.so") != 0)
 			continue;
+		if (!rg_cores_wanted(e->d_name)) continue;   /* RikuGame */
 		snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
 		if (diatom_core_resident(path)) n++;
 	}

@@ -31,6 +31,7 @@
 #include "rikugame_disc.h"      /* RikuGame: the drive light and disc control */
 #include "rikugame_replay.h"    /* RikuGame: play recorded and replayed */
 #include "rikugame_states.h"   /* RikuGame */
+#include "rikugame_cores.h"    /* RikuGame: the cores the launcher names */
 
 /* --- the frame the core last handed us ----------------------------------- */
 static void       *g_frame;
@@ -1211,6 +1212,7 @@ static bool state_plane_msg(const diatom_msg *m)
 	case DIATOM_MSG_PREMAP:
 		/* The launcher has drawn: the cores and the sound device, which both
 		 * waited so as not to compete with its start. */
+		rg_cores_name(m->path);   /* RikuGame: which cores */
 		premap_go();
 		diatom_port_audio_start();
 		return true;
