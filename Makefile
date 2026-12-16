@@ -98,7 +98,7 @@ ifeq ($(PORT),pixel2)
   LDFLAGS += $(shell $(PKG_CONFIG) --libs $(PIXEL2_PKGS)) -lm -ldl -lpthread
 endif
 
-.PHONY: all clean check check-seam check-proto check-port \
+.PHONY: all clean check check-seam check-proto check-port check-save \
         check-cheevos check-asan stub run-stub
 
 all: $(BIN)
@@ -131,7 +131,7 @@ $(BUILD)/%.o: %.c
 # backend exists. Cheap to check, so check it.
 # Mechanical checks, each guarding a rule that decays the moment nothing fails
 # when it is broken: check-seam has held since day one for exactly that reason.
-check: check-seam check-cheevos check-proto check-port check-stateplane
+check: check-seam check-cheevos check-proto check-port check-stateplane check-save
 
 # The checks that run without SDL, built with AddressSanitizer and
 # UndefinedBehaviorSanitizer into build/asan, so an overrun, a use after free
@@ -226,6 +226,19 @@ $(PORT_TEST): test/port_test.c port/desktop.c port/port_clock.h include/diatom_p
 	$(CC) -std=gnu11 -Wall -Wextra -Wno-unused-parameter -O1 -g \
 	      -Iinclude -Isrc -Iport -o $@ test/port_test.c port/desktop.c \
 	      $(SDL_CFLAGS) $(SDL_LIBS)
+
+# The save writer against a card that fails: save.c built into the test, with
+# fsync swapped for one that fails on request. A failed write must leave the
+# save already on the card as it was.
+SAVE_TEST := $(BUILD)/save-test
+
+check-save: $(SAVE_TEST)
+	@./$(SAVE_TEST)
+
+$(SAVE_TEST): test/save_test.c src/save.c
+	@mkdir -p $(BUILD)
+	$(CC) -std=gnu11 -Wall -Wextra -Wno-unused-parameter -O2 \
+	      -Iinclude -Isrc -I$(RC_DIR)/include -o $@ test/save_test.c -lpthread
 
 check-seam:
 	@if grep -nE '^[[:space:]]*#[[:space:]]*include.*libretro\.h' \
