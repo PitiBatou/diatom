@@ -98,7 +98,7 @@ ifeq ($(PORT),pixel2)
   LDFLAGS += $(shell $(PKG_CONFIG) --libs $(PIXEL2_PKGS)) -lm -ldl -lpthread
 endif
 
-.PHONY: all clean check check-seam check-proto check-port check-save \
+.PHONY: all clean check check-seam check-proto check-port check-save check-options \
         check-cheevos check-asan stub run-stub
 
 all: $(BIN)
@@ -131,7 +131,7 @@ $(BUILD)/%.o: %.c
 # backend exists. Cheap to check, so check it.
 # Mechanical checks, each guarding a rule that decays the moment nothing fails
 # when it is broken: check-seam has held since day one for exactly that reason.
-check: check-seam check-cheevos check-proto check-port check-stateplane check-save
+check: check-seam check-cheevos check-proto check-port check-stateplane check-save check-options
 
 # The checks that run without SDL, built with AddressSanitizer and
 # UndefinedBehaviorSanitizer into build/asan, so an overrun, a use after free
@@ -239,6 +239,18 @@ $(SAVE_TEST): test/save_test.c src/save.c
 	@mkdir -p $(BUILD)
 	$(CC) -std=gnu11 -Wall -Wextra -Wno-unused-parameter -O2 \
 	      -Iinclude -Isrc -I$(RC_DIR)/include -o $@ test/save_test.c -lpthread
+
+# One table of options for every core the registry can hold: the two were
+# sized apart and drifted, and the ninth core lost its options.
+OPTIONS_TEST := $(BUILD)/options-test
+
+check-options: $(OPTIONS_TEST)
+	@./$(OPTIONS_TEST)
+
+$(OPTIONS_TEST): test/options_test.c src/options.c src/diatom.h
+	@mkdir -p $(BUILD)
+	$(CC) -std=gnu11 -Wall -Wextra -Wno-unused-parameter -O2 \
+	      -Iinclude -Isrc -I$(RC_DIR)/include -o $@ test/options_test.c src/options.c
 
 check-seam:
 	@if grep -nE '^[[:space:]]*#[[:space:]]*include.*libretro\.h' \
