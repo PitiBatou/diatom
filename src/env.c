@@ -75,6 +75,14 @@ bool diatom_env_new_geometry(int *w, int *h, double *aspect)
 	return true;
 }
 
+/* RikuGame: a change the last game made after its last frame is not the next game's. */
+void diatom_env_forget_geometry(void)
+{
+	g_geometry_dirty = false;
+	g_new_w = g_new_h = 0;
+	g_new_aspect = 0.0;
+}
+
 /* Raised once the game is running. Cores are free to be as chatty as they like
  * at DEBUG/INFO and some are extravagant: mGBA logs EVERY DMA transfer at info,
  * measured at 5.2 lines per frame on Ninja Five-0.

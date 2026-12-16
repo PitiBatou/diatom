@@ -105,6 +105,8 @@ bool diatom_env_geometry_changed(void);
 unsigned diatom_env_rotation(void);
 void diatom_env_reset_rotation(void);
 bool diatom_env_new_geometry(int *w, int *h, double *aspect);   /* consumes the flag */
+/* RikuGame: before each load, drops a geometry change no frame of the last game read. */
+void diatom_env_forget_geometry(void);
 
 /* Buttons the host is using for itself this frame and the core must not see.
  * Diatom owns MENU outright (it never appears in the retropad map); this is

@@ -237,6 +237,7 @@ bool diatom_core_start(diatom_core *c, const char *rom_path)
 	/* Same reason, one declaration further: forget the last game's pixel
 	 * format so this load's silence can be told from its agreement. */
 	diatom_env_pixfmt_begin();
+	diatom_env_forget_geometry();   /* RikuGame */
 
 	if (!c->initialized) {
 		double t0 = dbg_now_ms();

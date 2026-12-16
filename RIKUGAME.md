@@ -906,11 +906,16 @@ registry. Upstream's option tables stay at 8, so a ninth core's options would
 be ignored there. Past the bound, a core takes the slower path that restarts
 the screen for each game.
 
+A geometry change a core makes after its game's last frame is dropped before
+the next load, so the next game starts at its own size.
+
 - **Ours:** none.
 - **Hooks:**
   - `block_extract` and the inner file's name (`src/core.c`);
   - `DIATOM_MAX_CORES` (`src/diatom.h`), used by `src/core.c` and
-    `src/options.c`.
+    `src/options.c`;
+  - `diatom_env_forget_geometry` (`src/env.c`, `src/diatom.h`), called
+    before each load (`src/core.c`).
 - **Checks:** `make check-options` (`test/options_test.c`) binds 12 cores.
 
 ## USB DAC
