@@ -2046,6 +2046,9 @@ static int run_session_inner(const diatom_session *sn)
 	 * Measured on the Brick: leaving it inside the timed span understated a
 	 * perfectly paced 59.73fps loop as 58.1 - a measurement bug wearing the
 	 * costume of a pacing bug. */
+	/* RikuGame: the game's time ends here, before the saves and the preview */
+	const uint64_t t_stop = diatom_port_now_us();
+
 	if (g_terminate)
 		printf("diatom: terminated by signal; saving\n");
 	diatom_port_fast_clock(false);
@@ -2075,7 +2078,7 @@ static int run_session_inner(const diatom_session *sn)
 		            diatom_audio_dropped() - step_drop0);
 
 	{
-		uint64_t t_end = diatom_port_now_us();
+		uint64_t t_end = t_stop;   /* RikuGame */
 
 		if (sn->shot)
 			printf("diatom: capture %s: %s\n", sn->shot,

@@ -1004,12 +1004,14 @@ counts a save as written once it is handed to the thread.
 
 `diatom_audio_drift_stats` gives rate control's mean over a session. It is
 printed after its last-sync figure. `diatom_port_session_summary` logs how
-frames met the screen.
+frames met the screen. A session's frame rate stops at its last frame, before
+the exit's saves and preview.
 
 - **Ours:** `diatom_port_session_summary` (`port/arcs.c`).
 - **Hooks:**
   - `diatom_audio_drift_stats` (`src/audio.c`);
-  - the summary's call and weak default (`src/main.c`).
+  - the summary's call and weak default (`src/main.c`);
+  - `t_stop`, the clock read after the last frame (`src/main.c`).
 - **Checks:** none.
 
 ## Checks
