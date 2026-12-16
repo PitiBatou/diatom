@@ -351,8 +351,12 @@ static const struct { const char *a, *b; } STATE_TWINS[] = {
 
 static bool version_twins(const char *have, const char *want)
 {
+	/* RikuGame: the header holds a version cut to its field; the core's is cut alike */
+	char cut[sizeof ((struct state_header *)0)->core_version];
 	size_t i;
 
+	snprintf(cut, sizeof cut, "%s", want);   /* RikuGame */
+	want = cut;
 	if (strcmp(have, want) == 0) return true;
 	for (i = 0; i < sizeof STATE_TWINS / sizeof STATE_TWINS[0]; i++) {
 		const char *a = STATE_TWINS[i].a, *b = STATE_TWINS[i].b;
@@ -408,6 +412,8 @@ bool diatom_state_load(diatom_core *c, const char *path)
 		return false;
 	}
 
+	/* RikuGame: the header's names end inside their fields */
+	h.core_name[sizeof h.core_name - 1] = h.core_version[sizeof h.core_version - 1] = '\0';
 	/* A state is only meaningful to the exact core that wrote it. Refusing is
 	 * the whole point of the header: the caller falls back to starting the
 	 * game normally, which is right, where handing a core a foreign state is

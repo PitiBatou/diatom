@@ -854,6 +854,9 @@ launcher's paths do not change. A state's header says whose it is, by
 `diatom_state_load`'s own rule. A state moved aside replaces only an older one
 of the same core, game and slot. Nothing else is deleted.
 
+The header keeps 31 characters of the core's version. A longer version, as a
+test build's with its git hash, is cut alike before the two are compared.
+
 The sort covers the auto state and slots 1 to 9 of one game. It needs an auto
 state's path, `<game>.auto.state`, in `RUN`'s `exit_state=` or `resume=`. A
 replay skips it. `STATES` tells the launcher that files moved.
@@ -865,6 +868,8 @@ cartridge's clock (The cartridge's clock).
 - **Hooks:**
   - `rg_states_sort` before the state is loaded (`src/main.c`);
   - `rg_state_owner` (`src/save.c`);
+  - the version cut in `version_twins`, and the header's names ended in
+    `diatom_state_load` (`src/save.c`);
   - `SRC` and `check-states` (`Makefile`).
 - **Checks:** `make check-states` switches pretend cores and versions through
   the real save and load, with a power cut between a picture and its state.
