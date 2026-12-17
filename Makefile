@@ -98,7 +98,7 @@ ifeq ($(PORT),pixel2)
   LDFLAGS += $(shell $(PKG_CONFIG) --libs $(PIXEL2_PKGS)) -lm -ldl -lpthread
 endif
 
-.PHONY: all clean check check-seam check-proto check-port check-save check-options \
+.PHONY: all clean check check-seam check-proto check-port check-save check-options check-core \
         check-cheevos check-asan stub run-stub
 
 all: $(BIN)
@@ -131,7 +131,7 @@ $(BUILD)/%.o: %.c
 # backend exists. Cheap to check, so check it.
 # Mechanical checks, each guarding a rule that decays the moment nothing fails
 # when it is broken: check-seam has held since day one for exactly that reason.
-check: check-seam check-cheevos check-proto check-port check-stateplane check-save check-options
+check: check-seam check-cheevos check-proto check-port check-stateplane check-save check-options check-core
 
 # The checks that run without SDL, built with AddressSanitizer and
 # UndefinedBehaviorSanitizer into build/asan, so an overrun, a use after free
@@ -246,6 +246,18 @@ OPTIONS_TEST := $(BUILD)/options-test
 
 check-options: $(OPTIONS_TEST)
 	@./$(OPTIONS_TEST)
+
+# A zipped game staged for a core that wants a path: named after the zip, one
+# at a time, gone when the game stops, and a save under the old name kept.
+CORE_TEST := $(BUILD)/core-test
+
+check-core: $(CORE_TEST)
+	@./$(CORE_TEST)
+
+$(CORE_TEST): test/core_test.c src/core.c src/diatom.h
+	@mkdir -p $(BUILD)
+	$(CC) -std=gnu11 -Wall -Wextra -Wno-unused-parameter -O2 \
+	      -Iinclude -Isrc -I$(RC_DIR)/include -o $@ test/core_test.c -lpthread -ldl
 
 $(OPTIONS_TEST): test/options_test.c src/options.c src/diatom.h
 	@mkdir -p $(BUILD)
