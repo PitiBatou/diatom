@@ -116,7 +116,7 @@ ifeq ($(PORT),arcs)
   LDFLAGS += -Wl,--export-dynamic-symbol=time
 endif
 
-.PHONY: all clean check check-seam check-proto check-port \
+.PHONY: all clean check check-seam check-proto check-port check-save check-options check-core \
         check-cheevos check-asan stub run-stub
 
 all: $(BIN)
@@ -159,7 +159,7 @@ $(BUILD)/%.o: %.c
 # Mechanical checks, each guarding a rule that decays the moment nothing fails
 # when it is broken: check-seam has held since day one for exactly that reason.
 # RikuGame: check-replay, check-saves, check-states, check-cores, check-clock
-check: check-seam check-cheevos check-proto check-port check-stateplane check-rewind check-hotkeys check-perf check-disc check-discs check-options check-protosend check-padrules check-shared check-ntsc check-lcd check-replay check-saves check-states check-cores check-clock
+check: check-seam check-cheevos check-proto check-port check-stateplane check-save check-core check-rewind check-hotkeys check-perf check-disc check-discs check-options check-protosend check-padrules check-shared check-ntsc check-lcd check-replay check-saves check-states check-cores check-clock
 
 # RikuGame: every check, none skipped. `check` stays instant and offline,
 # running the integration tests against a desktop build only if one is
@@ -215,15 +215,6 @@ check-protosend:
 	@$(CC) -std=gnu11 -Wall -Wextra -O1 -g -fsanitize=address,undefined -Iinclude -Isrc \
 	      -Ivendor/rcheevos/include -o $(BUILD)/proto-send-test test/proto_send_test.c src/proto.c
 	@./$(BUILD)/proto-send-test $(BUILD)/proto-send-test.sock
-
-# RikuGame: every resident core keeps its own option table, past upstream's 8
-# (src/options.c, DIATOM_MAX_CORES); offline
-.PHONY: check-options
-check-options:
-	@mkdir -p $(BUILD)
-	@$(CC) -std=gnu11 -Wall -Wextra -O2 -Iinclude -Isrc -Ivendor/rcheevos/include \
-	      -o $(BUILD)/options-test test/options_test.c src/options.c
-	@./$(BUILD)/options-test
 
 # RikuGame: the NTSC look's kernels draw what blargg's blitters draw, bit for
 # bit (src/rikugame_ntsc.c against vendor/blargg, test/ntsc_ref.h); offline.
@@ -444,6 +435,43 @@ $(PORT_TEST): test/port_test.c port/desktop.c port/port_clock.h include/diatom_p
 	$(CC) -std=gnu11 -Wall -Wextra -Wno-unused-parameter -O1 -g \
 	      -Iinclude -Isrc -Iport -o $@ test/port_test.c port/desktop.c \
 	      $(SDL_CFLAGS) $(SDL_LIBS)
+
+# The save writer against a card that fails: save.c built into the test, with
+# fsync swapped for one that fails on request. A failed write must leave the
+# save already on the card as it was.
+SAVE_TEST := $(BUILD)/save-test
+
+check-save: $(SAVE_TEST)
+	@./$(SAVE_TEST)
+
+$(SAVE_TEST): test/save_test.c src/save.c
+	@mkdir -p $(BUILD)
+	$(CC) -std=gnu11 -Wall -Wextra -Wno-unused-parameter -O2 \
+	      -Iinclude -Isrc -I$(RC_DIR)/include -o $@ test/save_test.c -lpthread
+
+# One table of options for every core the registry can hold: the two were
+# sized apart and drifted, and the ninth core lost its options.
+OPTIONS_TEST := $(BUILD)/options-test
+
+check-options: $(OPTIONS_TEST)
+	@./$(OPTIONS_TEST)
+
+# A zipped game staged for a core that wants a path: named after the zip, one
+# at a time, gone when the game stops, and a save under the old name kept.
+CORE_TEST := $(BUILD)/core-test
+
+check-core: $(CORE_TEST)
+	@./$(CORE_TEST)
+
+$(CORE_TEST): test/core_test.c src/core.c src/diatom.h
+	@mkdir -p $(BUILD)
+	$(CC) -std=gnu11 -Wall -Wextra -Wno-unused-parameter -O2 \
+	      -Iinclude -Isrc -I$(RC_DIR)/include -o $@ test/core_test.c -lpthread -ldl
+
+$(OPTIONS_TEST): test/options_test.c src/options.c src/diatom.h
+	@mkdir -p $(BUILD)
+	$(CC) -std=gnu11 -Wall -Wextra -Wno-unused-parameter -O2 \
+	      -Iinclude -Isrc -I$(RC_DIR)/include -o $@ test/options_test.c src/options.c
 
 check-seam:
 	@if grep -nE '^[[:space:]]*#[[:space:]]*include.*libretro\.h' \

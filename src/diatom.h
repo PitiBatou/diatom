@@ -14,12 +14,6 @@
 #ifndef DIATOM_H
 #define DIATOM_H
 
-/* RikuGame: how many cores stay loaded, and so how many option tables there
- * are: one count, so the two can't differ (a core without a table has its
- * options ignored). 30 is upstream's bound, a core for each system
- * systems.cfg may name. */
-#define DIATOM_MAX_CORES 30
-
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -75,6 +69,12 @@ bool diatom_zip_is(const char *path);
 bool diatom_zip_load(const char *path, void **out, size_t *out_len,
                      char *name, size_t name_n);
 
+/* How many cores one Diatom can hold: the resident registry in core.c, and a
+ * table of options for each in options.c. One number for both, because apart
+ * they drifted - 30 cores and 8 tables, and the ninth core's options were
+ * dropped. Why 30 is at the registry. */
+#define DIATOM_MAX_CORES 30
+
 /* core.c */
 bool diatom_core_open(diatom_core *c, const char *path);
 bool diatom_core_start(diatom_core *c, const char *rom_path);
@@ -91,6 +91,7 @@ int          diatom_core_premap(const char *dir);
 
 /* env.c */
 void diatom_env_bind(diatom_core *c, diatom_policy *p, diatom_port_caps *caps);
+const char *diatom_env_save_dir(void);
 
 /* Bracket a game load so a core that declares its pixel format once, at
  * retro_init, still gets its frames read correctly on every later load.

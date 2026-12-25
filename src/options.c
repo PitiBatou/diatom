@@ -29,7 +29,7 @@
 #include "rikugame_replay.h"  /* RikuGame */
 #include "diatom.h"
 
-#define MAX_TABLES   DIATOM_MAX_CORES   /* RikuGame: the resident-core registry's */
+#define MAX_TABLES   DIATOM_MAX_CORES   /* one for each resident core */
 #define MAX_OPTS    96      /* measured worst case is 40; headroom is cheap */
 #define MAX_PENDING MAX_OPTS   /* RikuGame: a replay sets every option its recording had off default */
 

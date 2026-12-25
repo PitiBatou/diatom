@@ -88,7 +88,8 @@ static void logf_(diatom_log_level lvl, const char *fmt, ...)
 
 /* write, fsync, rename. The rename is what makes it atomic: a power cut can
  * lose the new save but can never corrupt the old one. fsync measured free on
- * this filesystem, so there is no argument for skipping it. */
+ * this filesystem, so there is no argument for skipping it. A write the card
+ * would not commit stops there, and the old save stays as it was. */
 static bool write_atomic(const char *path, const void *data, size_t n)
 {
 	char tmp[1088];
@@ -106,7 +107,12 @@ static bool write_atomic(const char *path, const void *data, size_t n)
 		unlink(tmp);
 		return false;
 	}
-	fsync(fd);
+	if (fsync(fd) != 0) {
+		logf_(DIATOM_LOG_ERROR, "save: fsync %s: %s", tmp, strerror(errno));
+		close(fd);
+		unlink(tmp);
+		return false;
+	}
 	close(fd);
 	if (rename(tmp, path) != 0) {
 		logf_(DIATOM_LOG_ERROR, "save: rename %s: %s", path, strerror(errno));
@@ -395,7 +401,7 @@ bool diatom_state_load(diatom_core *c, const char *path)
 {
 	struct state_header h;
 	struct retro_system_info si;
-	uint8_t *buf;
+	uint8_t *buf, *battery = NULL;
 	FILE    *f;
 	bool     ok;
 
@@ -439,7 +445,16 @@ bool diatom_state_load(diatom_core *c, const char *path)
 	}
 	fclose(f);
 
+	/* A core may take part of a state in before refusing it, the game's
+	 * battery included, and the next tick would write that to the card. So
+	 * the battery is kept aside and put back when the core says no. */
+	if (g_sram_size) {
+		battery = malloc(g_sram_size);
+		if (battery) memcpy(battery, g_sram, g_sram_size);
+	}
 	ok = c->unserialize(buf, h.payload);
+	if (!ok && battery) memcpy(g_sram, battery, g_sram_size);
+	free(battery);
 	free(buf);
 	logf_(DIATOM_LOG_INFO, "state: %s %s",
 	      ok ? "restored" : "REFUSED by core:", path);
