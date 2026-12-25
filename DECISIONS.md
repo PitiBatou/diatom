@@ -415,12 +415,6 @@ branch differs from upstream.
   On the other systems, headless, saving and coding cost at most about 2 ms
   a frame.
 
-## Cores
-
-- **Up to 30 resident cores,** each with its own option table. The option
-  tables share the registry's bound (`DIATOM_MAX_CORES`); upstream's stay at
-  8. The ARC-S ships 12.
-
 ## Port hooks
 
 - **Weak defaults stay beside their callers** (`main.c`, `env.c`,

@@ -905,11 +905,9 @@ A core given a zipped game in memory gets the inner file's name as its path,
 in the zip's folder. Nestopia loads the disk BIOS only for a path ending in
 `.fds`.
 
-`MAX_RESIDENT` and the option tables (`src/options.c`) share one count,
-`DIATOM_MAX_CORES` (`src/diatom.h`). It is 30, upstream's bound for the
-registry. Upstream's option tables stay at 8, so a ninth core's options would
-be ignored there. Past the bound, a core takes the slower path that restarts
-the screen for each game.
+Upstream holds up to 30 resident cores (`DIATOM_MAX_CORES`). The ARC-S ships
+12. Past the bound, a core takes the slower path that restarts the screen for
+each game.
 
 A geometry change a core makes after its game's last frame is dropped before
 the next load, so the next game starts at its own size.
@@ -917,11 +915,10 @@ the next load, so the next game starts at its own size.
 - **Ours:** none.
 - **Hooks:**
   - `block_extract` and the inner file's name (`src/core.c`);
-  - `DIATOM_MAX_CORES` (`src/diatom.h`), used by `src/core.c` and
-    `src/options.c`;
   - `diatom_env_forget_geometry` (`src/env.c`, `src/diatom.h`), called
     before each load (`src/core.c`).
-- **Checks:** `make check-options` (`test/options_test.c`) binds 12 cores.
+- **Checks:** upstream's `make check-core` and `make check-options`, with our
+  hooks stubbed in `test/core_test.c` and `test/options_test.c`.
 
 ## USB DAC
 
