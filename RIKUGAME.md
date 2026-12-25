@@ -3,7 +3,7 @@
 This is the `arc-s` branch of diatom. It is part of RikuGame
 ("ree-koo-gah-meh", リクガメ, Japanese for "tortoise"), a port of TortOS, diatom
 and plastron to the Anbernic RG ARC-S. The branch is based on upstream's
-`main`.
+`main` at 5be7737.
 
 This file maps where the branch differs from upstream. It is for merging.
 [DECISIONS.md](DECISIONS.md) holds the reasons and measurements behind each

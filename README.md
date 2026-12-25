@@ -82,10 +82,8 @@ a Brick, diatom peaks at **8.2 to 8.4 MB** with FCEUmm running.
 - Taking over a replay. Today a replay ignores the pad, and MENU ends it. MENU would offer the pad from the current frame on. Parked.
 - A cheaper HDMI picture at 1080p with a bezel overlay and a shader. The ideas are the bezel drawn once or on a display plane, and 720p for the heavy systems. Parked until measured.
 - The real time for a game while it is recorded. It would be written into the recording, for the replay to give back.
-- A zipped game's extracted ROM removed from `/tmp` when the game ends.
 
 **Known issues**
 
 - While a game is recorded, its clock runs on frames. Fast forward puts it ahead of the real time. The in-game menu puts it behind. It steps to the real time when the recording ends. Record is for benchmark runs.
-- Some cores want a file path: Genesis Plus GX, PicoDrive and Beetle SuperGrafx. A zipped game for one of them leaves its extracted ROM in `/tmp` until the next boot. `/tmp` is memory.
 - Rewind is off where a game's save state is over the 2 MB limit. That is the PlayStation, the Saturn and the ST-V.
