@@ -414,6 +414,10 @@ branch differs from upstream.
   PlayStation's is 4,352 KB, the Saturn's about 10 MB.
   On the other systems, headless, saving and coding cost at most about 2 ms
   a frame.
+- **The state buffers are zeroed, not left as malloc gives them.** Genesis
+  Plus GX never writes 871 KB of Sonic 2's 1,012 KB state. With leftovers in
+  those bytes, every save codes them as changed. Under qemu-aarch64, one save
+  took 13.7 million instructions with leftovers and 1.06 million zeroed.
 
 ## Port hooks
 

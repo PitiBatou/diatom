@@ -172,8 +172,9 @@ static void free_all(void)
 static bool size_for(size_t n)
 {
 	free(g_cur); free(g_next); free(g_enc);
-	g_cur = malloc(n);
-	g_next = malloc(n);
+	/* Zeroed, as a core leaves bytes of its state unwritten */
+	g_cur = calloc(1, n);
+	g_next = calloc(1, n);
 	g_enc = malloc(n + n / 64 + 16);
 	g_n = n;
 	ring_clear();

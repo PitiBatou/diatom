@@ -537,6 +537,8 @@ until L1 is pressed again.
 - Every frame, the core's state goes into a 32 MB ring.
 - A state is stored as the change from the last one: the two are XORed, and
   runs of zeros are coded.
+- The two state buffers start zeroed, so the bytes a core never writes stay
+  equal and code to nothing.
 - Each rewound frame drops as many states as its speed, then loads the
   newest left.
 - Rewind is off when a state is over 2 MB, as the PlayStation's, the Saturn's and the ST-V's are.
