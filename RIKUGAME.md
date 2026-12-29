@@ -999,6 +999,17 @@ counts a save as written once it is handed to the thread.
   - three games in one diatom, each `.srm` its own;
   - a write that fails, written again by a tick, and by the flush.
 
+## Every game's load lines
+
+A core's INFO lines are dropped while a game runs. Upstream's quiet starts
+before the first game's frames and never ends, so a resident core's second
+game logs nothing of its load. Each game's load lets them through again, and
+the quiet starts again before its first frame.
+
+- **Ours:** none.
+- **Hooks:** `run_session_inner` (`src/main.c`) lowers the quiet.
+- **Checks:** none.
+
 ## Benchmarks
 
 `diatom_audio_drift_stats` gives rate control's mean over a session. It is

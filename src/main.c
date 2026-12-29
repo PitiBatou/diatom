@@ -1307,6 +1307,9 @@ static int run_session_inner(const diatom_session *sn)
 	g_frame_w = g_frame_h = 0;
 	g_frame_pitch = 0;
 	g_frame_fresh = false;
+	/* RikuGame: each game's load keeps its core's INFO lines; the quiet
+	 * starts again before its first frame */
+	diatom_env_core_log_quiet(false);
 
 	g_core = diatom_core_resident(sn->core);
 	if (!g_core) {
