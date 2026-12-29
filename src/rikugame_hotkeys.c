@@ -119,6 +119,17 @@ void rg_hotkeys_frame(uint32_t buttons, uint64_t now_us, rg_hotkeys *out)
 	g_prev = buttons;
 }
 
+/* The game polls the pad while it runs, after this frame's check, so a chord
+ * button pressed since then is held back at once rather than a frame late */
+uint32_t rg_hotkeys_live_hide(uint32_t live)
+{
+	uint32_t hide = 0;
+
+	if (live & B(SELECT)) hide |= live & CHORD & ~g_prev;
+	if (live & B(MENU))   hide |= live & DPAD & ~g_prev;
+	return hide;
+}
+
 const char *rg_hotkeys_name(int event)
 {
 	switch (event) {

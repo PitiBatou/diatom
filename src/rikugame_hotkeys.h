@@ -54,4 +54,8 @@ void rg_hotkeys_rewind_ended(void);
 /* The event's name on the protocol, NULL for none */
 const char *rg_hotkeys_name(int event);
 
+/* The chord buttons pressed since the frame's check, with Select or MENU
+ * down, to hide from the game's own polls */
+uint32_t rg_hotkeys_live_hide(uint32_t live);
+
 #endif

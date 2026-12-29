@@ -17,6 +17,7 @@
 #include "diatom.h"
 #include "rikugame_disc.h"   /* RikuGame: the drive light and disc control */
 #include "rikugame_replay.h" /* RikuGame: play recorded and replayed */
+#include "rikugame_hotkeys.h" /* RikuGame: the chords during the game's polls */
 
 #define MASK(x) ((x) & 0xffff)   /* experimental commands carry 0x10000 */
 
@@ -700,10 +701,13 @@ __attribute__((weak)) uint32_t diatom_port_input_state_ext(void) { return 0; }
 /* RikuGame: default has no additional-player input. */
 __attribute__((weak)) uint32_t diatom_port_input_state_player(int player) { (void)player; return 0; }
 
+/* RikuGame: weak, as the checks' own programs link no hotkeys */
+uint32_t rg_hotkeys_live_hide(uint32_t live) __attribute__((weak));
+
 static int16_t cb_input_state(unsigned port, unsigned device,
                               unsigned index, unsigned id)
 {
-	uint32_t state, ext;
+	uint32_t state, ext, live_hide;   /* RikuGame: live_hide */
 	int b;
 
 	(void)index;
@@ -723,9 +727,12 @@ static int16_t cb_input_state(unsigned port, unsigned device,
 	}
 	if (port != 0 || device != RETRO_DEVICE_JOYPAD) return 0;
 
-	state = (diatom_port_input_state() & ~g_suppress) | g_give;   /* RikuGame: g_give */
+	/* RikuGame: g_give, and a chord press since the frame's check hidden */
+	state = diatom_port_input_state();
+	live_hide = rg_hotkeys_live_hide ? rg_hotkeys_live_hide(state) : 0;
+	state = (state & ~(g_suppress | live_hide)) | g_give;
 	/* RikuGame: external player-1 bits bypass the built-in button map. */
-	ext = diatom_port_input_state_ext() & ~g_suppress;
+	ext = diatom_port_input_state_ext() & ~(g_suppress | live_hide);
 	if (ext) {
 		ensure_identity();
 		for (b = 0; b < DIATOM_BTN_COUNT; b++)

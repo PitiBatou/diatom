@@ -143,6 +143,25 @@ int main(void)
 	frame(B(LEFT));
 	expect("Left alone: the game's", !(hk.hide & B(LEFT)) && !hk.event);
 
+	/* A press between the frame's check and the game's poll */
+	rg_hotkeys_reset(0);
+	frame(B(SELECT));
+	expect("poll: R1 with Select hidden",
+	       rg_hotkeys_live_hide(B(SELECT) | B(R1)) == B(R1));
+	expect("poll: Left with Select the game's",
+	       rg_hotkeys_live_hide(B(SELECT) | B(LEFT)) == 0);
+	frame(0);
+	frame(B(MENU));
+	expect("poll: Up with MENU hidden",
+	       rg_hotkeys_live_hide(B(MENU) | B(UP)) == B(UP));
+	frame(0);
+	frame(B(R1));
+	expect("poll: R1 held before Select stays the game's",
+	       rg_hotkeys_live_hide(B(SELECT) | B(R1)) == 0);
+	expect("poll: nothing without Select or MENU",
+	       rg_hotkeys_live_hide(B(R1) | B(UP)) == 0);
+	frame(0);
+
 	/* A resume with Select down: the game's, no chord */
 	rg_hotkeys_reset(B(SELECT));
 	frame(B(SELECT));

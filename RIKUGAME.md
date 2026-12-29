@@ -208,6 +208,8 @@ These hotkeys replace upstream's MENU+R1 speed step.
     - the preview on `SAVE`.
   - `diatom_env_give` (`src/env.c`, `src/diatom.h`): buttons the core sees
     though they are up.
+  - `rg_hotkeys_live_hide` in `src/env.c`'s `cb_input_state`: a chord button
+    pressed after the frame's check, while the game polls, stays hidden.
 - **Checks:** `make check-hotkeys` (`test/hotkeys_test.c`) plays the chords
   frame by frame.
 
