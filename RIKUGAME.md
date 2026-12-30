@@ -464,6 +464,12 @@ Disk System it is the system's yellow card.
 
 Both are drawn smooth each frame into a small texture.
 
+A core may send a still picture as a dupe, with no pixels. While something
+drawn over the game moves (the mark, the performance overlay, a notice or
+the blinking battery dot), the ARC-S port draws the shown frame again for a
+dupe, at most 30 times a second, so the overlay goes on over the still
+picture.
+
 The mark shows when TortOS asks for it in `/tmp/arcs-disc` (`DISC_FILE`).
 Captures leave it out. The game's summary says how many times the drive
 lit.
@@ -472,7 +478,8 @@ lit.
   - `src/rikugame_disc.[ch]`: the interface, and the weak
     `diatom_port_disc_led` and `diatom_port_disc_side`;
   - `port/arcs_disc.h`: the marks' pictures;
-  - in `port/arcs.c`: `disc_refresh`, `disc_shown` and `draw_disc`.
+  - in `port/arcs.c`: `disc_refresh`, `disc_shown` and `draw_disc`;
+    `overlay_moves` and `redraw_front` for a dupe.
 - **Hooks:**
   - `RETRO_ENVIRONMENT_GET_LED_INTERFACE` in `src/env.c`;
   - `diatom_port_disc_led` and `diatom_port_disc_side` in

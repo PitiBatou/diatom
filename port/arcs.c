@@ -2676,6 +2676,38 @@ static void drain(void)
 	pthread_mutex_unlock(&g_mx);
 }
 
+/* Whether something drawn over the game moves on its own: the disc while
+ * busy, the performance overlay, a notice or the blinking battery dot.
+ * Under g_mx. */
+static bool overlay_moves(uint64_t now)
+{
+	if (atomic_load(&g_perf_level) > PERF_OFF) return true;
+	if ((g_ov && now < g_ov_until) || now < g_osd_until) return true;
+	if (g_lowbat && g_lowbat_blink) return true;
+	if (atomic_load(&g_disc_lit) || now - atomic_load(&g_disc_out_us) <= DISC_HOLD_US)
+		return true;
+	return now - atomic_load(&g_disc_side_us) < DISC_SIDE_US;
+}
+
+/* A dupe frame while an overlay moves: the shown frame drawn again, at most
+ * this often, so the overlay goes on over a still picture */
+#define REDRAW_US 33000
+
+static void redraw_front(void)
+{
+	static uint64_t last;
+	uint64_t now = diatom_port_now_us();
+
+	if (now - last < REDRAW_US) return;
+	pthread_mutex_lock(&g_mx);
+	if (g_front >= 0 && g_pending < 0 && g_inflight < 0 && overlay_moves(now)) {
+		g_pending = g_front;
+		last = now;
+		pthread_cond_signal(&g_cv);
+	}
+	pthread_mutex_unlock(&g_mx);
+}
+
 /* ==================== the port interface ==================================== */
 
 void diatom_port_present(const void *src, int w, int h, size_t pitch,
@@ -2685,8 +2717,11 @@ void diatom_port_present(const void *src, int w, int h, size_t pitch,
 	size_t need;
 	int i;
 
-	/* Dupe frame: the panel already shows it. */
-	if (!src || w <= 0 || h <= 0 || !g_thread_running) return;
+	/* Dupe frame: the panel already shows it, and only a moving overlay
+	 * needs it drawn again */
+	if (!g_thread_running) return;
+	if (!src) { redraw_front(); return; }
+	if (w <= 0 || h <= 0) return;
 
 	pthread_mutex_lock(&g_mx);
 	for (i = 0; i < MAILBOX_FRAMES; i++)
